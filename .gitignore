@@ -6,7 +6,7 @@
 *.pfx
 *.p12
 appsettings.*.local.json
-secrets.json
+
 
 # ===== Logs & temp =====
 *.log
