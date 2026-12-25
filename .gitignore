@@ -3,7 +3,6 @@
 .env.*
 !.env.example
 *.pem
-*.key
 *.pfx
 *.p12
 appsettings.*.local.json
