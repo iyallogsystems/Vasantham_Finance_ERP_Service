@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accounts module demo</title>
+<meta name="claude:search" content="Clickable accounting demo for a loan finance business, with sample data. People enter payment, receipt, contra and journal vouchers, record a loan or due that creates its voucher, and open the ledgers, trial balance, profit and loss, and balance sheet. Navy side menu and blue header; a double-entry bookkeeping app similar to Tally.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0e1622);--card:light-dark(#fff,#172334);--ink:light-dark(#1c2430,#e8eef6);--soft:light-dark(#566274,#a5b3c6);--line:light-dark(#dde2e9,#2b3b51);--head:light-dark(#e3f1fd,#1d3049);--blue:light-dark(#1565c0,#7ab8ff);--btn:#1565c0;--good:light-dark(#1f7a34,#74d18b);--bad:light-dark(#c62828,#ff9089);--navy:#12243d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+header{background:linear-gradient(90deg,#0d2c54,#1565c0);color:#fff;padding:12px 20px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header strong{font-size:20px;font-weight:500}header span{font-size:14px;color:#dbe9fb}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 56px)}
+nav{background:var(--navy);padding:12px 0}
+nav a{display:flex;align-items:center;min-height:44px;padding:8px 20px;color:#dfe9f6;text-decoration:none}
+nav a:hover{background:#1b3454}nav a[aria-current]{background:#264565;color:#fff;font-weight:500}
+main{padding:24px clamp(16px,3vw,32px) 56px;max-width:1240px;width:100%}
+h1{font-size:32px;line-height:1.1;font-weight:500;margin:0}h2{font-size:20px;font-weight:500;margin:0 0 12px}
+p{margin:0 0 12px}.soft{color:var(--soft);font-size:14px}
+.top{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.card.flush{padding:0;overflow:hidden}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.row>label{flex:1 1 150px}
+label{display:block;font-size:14px;color:var(--soft)}
+input,select,textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:9px 11px;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid light-dark(#aab4c2,#4a5d78);border-radius:6px}
+input[type=checkbox]{display:inline-block;width:20px;min-height:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}
+button{font:inherit;font-weight:500;min-height:44px;padding:9px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--blue);cursor:pointer}
+button:hover{border-color:var(--blue)}button.main{background:var(--btn);border-color:var(--btn);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.link{border:0;background:none;padding:4px 0;text-align:left;color:var(--blue);min-height:32px;font-weight:400}button.link:hover{text-decoration:underline}
+:focus-visible{outline:3px solid light-dark(#5aa2f0,#9ccaff);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.seg button[aria-pressed=true]{background:var(--btn);color:#fff;border-color:var(--btn)}
+table{width:100%;border-collapse:collapse}
+th{background:var(--head);text-align:left;font-weight:500;font-size:14px}
+th,td{padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td,tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.off td{color:var(--soft);text-decoration:line-through}.off td:last-child{text-decoration:none}
+.tag{font-size:13px;padding:2px 9px;border-radius:99px;background:var(--head);white-space:nowrap}
+.lines{display:grid;gap:10px;margin:16px 0}
+.vl{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.sum{display:flex;flex-wrap:wrap;gap:8px 28px;padding:12px 16px;border-radius:8px;background:var(--head);margin:14px 0}
+.sum b{font-variant-numeric:tabular-nums}.ok{color:var(--good)}.bad{color:var(--bad)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.side{display:flex;flex-direction:column}.side+.side{border-left:1px solid var(--line)}
+.side h2{background:var(--head);margin:0;padding:12px 16px;font-size:17px}
+.side details{border-bottom:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;min-height:44px;cursor:pointer;font-weight:500}
+summary:hover{background:var(--head)}summary::before{content:"▸";color:var(--blue)}details[open] summary::before{content:"▾"}summary span:first-of-type{flex:1}
+.leaf{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:2px 16px 2px 40px}.leaf:last-child{padding-bottom:10px}
+.grand{margin-top:auto;display:flex;justify-content:space-between;gap:12px;padding:14px 16px;font-weight:700;font-size:18px;border-top:2px solid var(--line)}
+.big{font-size:30px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+dialog{border:0;border-radius:12px;padding:22px;width:min(620px,calc(100vw - 32px));background:var(--card);color:var(--ink)}dialog::backdrop{background:#0009}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#12243d;color:#fff;padding:12px 18px;border-radius:8px;border:1px solid #4a6a92;max-width:calc(100vw - 32px)}#toast:empty{display:none}
+@media(max-width:820px){.shell{grid-template-columns:minmax(0,1fr);min-height:0}nav{display:flex;flex-wrap:wrap;padding:0}nav a{flex:none;padding:8px 15px}}
+@media(max-width:640px){.sheet,.two{grid-template-columns:minmax(0,1fr)}.side+.side{border-left:0;border-top:1px solid var(--line)}.vl{grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding-bottom:12px}.vl label:first-child{grid-column:1/-1}.vl button{grid-column:1/-1}h1{font-size:27px}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 16px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7.4em;color:var(--soft)}.stack td:empty{display:none}}
+/* finance module */
+nav a[hidden]{display:none}nav a.sub{padding-left:36px;font-size:15px}nav b{display:block;padding:12px 20px 4px;color:#dbe9fb;font-size:13px;font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin-bottom:16px}.tile{margin:0;display:flex;flex-direction:column;gap:4px;color:var(--ink);text-decoration:none}a.tile:hover{border-color:var(--blue)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:9px 16px;border-radius:6px;background:var(--btn);color:#fff;font-weight:500;text-decoration:none}
+#side{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(420px,100vw);border-radius:0}dl{margin:0 0 18px}dt{font-size:14px;color:var(--soft)}dd{margin:0 0 10px}
+.card.wide{overflow-x:auto}#menu{display:none}@media(min-width:641px) and (max-width:1200px){.wide th,.wide td{padding:9px 10px;font-size:14px}}
+@media(max-width:820px){#menu{display:block}nav:not(.open){display:none}nav b{flex-basis:100%;padding:8px 15px 0}nav a.sub{padding-left:15px}}
+ .section-partition {
+        color: red;
+    }
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><strong>Finance Management</strong><button id="menu" data-a="fmenu" aria-expanded="false">Menu</button><span>Demo with sample data. Names and amounts are not real.</span></header>
+<div class="shell">
+<nav aria-label="Main">
+<b class = "section-partition">Finance</b>
+<a data-sec="d" href="#dashboard">Dashboard</a><a class="sub" data-sec="d" data-in="d" href="#active-loans">Active loans</a><a class="sub" data-sec="d" data-in="d" href="#closed-loans">Closed loans</a><a class="sub" data-sec="d" data-in="d" href="#settlement-loan">Settlement loan</a><a class="sub" data-sec="d" data-in="d" href="#pending-interest">Pending interest</a><a class="sub" data-sec="d" data-in="d" href="#opening-balance">Opening balance</a><a class="sub" data-sec="d" data-in="d" href="#closing-balance">Closing balance</a><a class="sub" data-sec="d" data-in="d" href="#principal-balance">Principal balance</a><a data-sec="r" href="#reports">Reports</a><a class="sub" data-sec="r" data-in="r" href="#loan-balance-sheet">Balance sheet (loans)</a><a class="sub" data-sec="r" data-in="r" href="#book-of-operations">Book of operations</a><a class="sub" data-sec="r" data-in="r" href="#monthly-report">Monthly report</a><a class="sub" data-sec="r" data-in="r" href="#yearly-report">Yearly report</a><a class="sub" data-sec="r" data-in="r" href="#party-ledger">Party-wise ledger book</a><a class="sub" data-sec="r" data-in="r" href="#cash-book">Cash operation book</a><a class="sub" data-sec="r" data-in="r" href="#bank-book">Bank account operation book</a><a data-sec="c" href="#closing-amount">Closing Balance</a>
+<b class = "section-partition">Accounts</b>
+<a href="#balance-sheet">Balance sheet</a><a href="#new-voucher">New voucher</a><a href="#loan-entry">Loan and due entry</a><a href="#vouchers">Voucher list</a><a href="#ledgers">Ledgers</a><a href="#trial-balance">Trial balance</a><a href="#profit-loss">Profit and loss</a><a href="#daybook">Day book</a><a href="#cashbook">Cash book</a><a href="#bankbook">Bank book</a><a href="#matching">Cash and bank matching</a>
+<b class = "section-partition">Admin Access</b>
+<a data-sec="a" href="#bank-accounts">Bank accounts</a><a data-sec="u" href="#users">Users</a>
+</nav>
+<main id="main"></main>
+</div>
+<dialog id="dlg"></dialog>
+<dialog id="side" aria-label="Customer loan"></dialog>
+<div id="toast" role="status"></div>
+<script>
+{
+const FY0 = '2026-04-01', FY1 = '2027-03-31', KEY = 'accounts-demo-1';
+// group name -> [side, normal balance]; side: L liabilities, A assets, I income, E expenses
+const GROUPS = {
+  'Capital Account':['L',-1], 'Loans (Liability)':['L',-1], 'Current Liabilities':['L',-1],
+  'Fixed Assets':['A',1], 'Loans & Advances (Asset)':['A',1], 'Bank Accounts':['A',1], 'Cash-in-hand':['A',1],
+  'Direct Incomes':['I',-1], 'Indirect Incomes':['I',-1], 'Direct Expenses':['E',1], 'Indirect Expenses':['E',1]
+};
+const LOANS = 'Loans & Advances (Asset)';
+const TYPES = {
+  Payment:'Money going out. Credit cash or bank, debit what you paid for.',
+  Receipt:'Money coming in. Debit cash or bank, credit where it came from.',
+  Contra:'Money moved between your own cash and bank accounts.',
+  Journal:'Adjustments with no cash or bank, such as depreciation or a waived amount.'
+};
+// opening balances: debit positive, credit negative
+const seedLedgers = () => [
+  ['capital',"Owner's capital",'Capital Account',-1000000],['drawings',"Owner's drawings",'Capital Account',0],
+  ['bankloan','Business loan from bank','Loans (Liability)',-100000],['salpay','Salary payable','Current Liabilities',0],
+  ['computer','Computer','Fixed Assets',60000],['furniture','Furniture','Fixed Assets',40000],
+  ['cash','Cash','Cash-in-hand',85000],['bank1','Bank account 1','Bank Accounts',240000],['bank2','Bank account 2','Bank Accounts',175000],
+  ['deepa','Deepa Nair, loan 100',LOANS,500000],['ravi','Ravi Kumar, loan 101',LOANS,0],['suresh','Suresh Babu, loan 102',LOANS,0],['lakshmi','Lakshmi Devi, loan 103',LOANS,0],['mahesh','Mahesh Rao, loan 104',LOANS,0],['anitha','Anitha Reddy, loan 105',LOANS,0],
+  ['interest','Interest income','Direct Incomes',0],['default','Default income','Direct Incomes',0],['doccharge','Document charges','Direct Incomes',0],
+  ['commission','Broker commission','Direct Expenses',0],['waiver','Loan amount waived','Indirect Expenses',0],['rent','Office rent','Indirect Expenses',0],['salary','Staff salary','Indirect Expenses',0],['power','Electricity','Indirect Expenses',0],['bankint','Interest on bank loan','Indirect Expenses',0],['dep','Depreciation','Indirect Expenses',0]
+].map(([id,name,group,open]) => ({id,name,group,open}));
+const seedVouchers = () => {
+  const n = {};
+  return [
+    ...[5,6,7,8,9,10,11,12].map(m => ['Receipt',`2026-${String(m).padStart(2,'0')}-05`,'Monthly interest at 2%, loan 100',[['bank1',10000,0],['interest',0,10000]],1]),
+    ['Journal','2026-09-30','Half-year depreciation on computer',[['dep',5000,0],['computer',0,5000]]],
+    ['Payment','2026-10-05','Loan 101 given at 2%, first month interest cut',[['ravi',100000,0],['bank1',0,98000],['interest',0,2000]],1],
+    ['Receipt','2026-10-05','Document charge, loan 101',[['cash',500,0],['doccharge',0,500]],1],
+    ['Payment','2026-10-12','Loan 102 given at 2.5%, first month interest cut',[['suresh',50000,0],['cash',0,48750],['interest',0,1250]],1],
+    ['Payment','2026-10-28','Loan 103 given at 2%, first month interest cut',[['lakshmi',75000,0],['bank2',0,73500],['interest',0,1500]],1],
+    ['Payment','2026-10-31','October rent',[['rent',8000,0],['bank1',0,8000]]],
+    ['Payment','2026-10-31','October salary',[['salary',12000,0],['bank1',0,12000]]],
+    ['Receipt','2026-11-02','Owner added money',[['bank1',200000,0],['capital',0,200000]]],
+    ['Payment','2026-11-03','Loan 104 given at 1.5%, first month interest cut',[['mahesh',200000,0],['bank1',0,197000],['interest',0,3000]],1],
+    ['Payment','2026-11-15','Loan 105 given at 2%, first month interest cut',[['anitha',60000,0],['bank2',0,58800],['interest',0,1200]],1],
+    ['Payment','2026-11-15','Commission for loan 105',[['commission',1000,0],['cash',0,1000]]],
+    ['Payment','2026-11-30','November rent and electricity',[['rent',8000,0],['power',1450,0],['bank1',0,9450]]],
+    ['Payment','2026-11-30','November salary',[['salary',12000,0],['bank1',0,12000]]],
+    ['Receipt','2026-12-08','Due from loan 101',[['cash',12200,0],['default',0,200],['interest',0,2000],['ravi',0,10000]],1],
+    ['Payment','2026-12-10','Interest paid on bank loan',[['bankint',4500,0],['bank1',0,4500]]],
+    ['Receipt','2026-12-12','Due from loan 102',[['cash',11250,0],['interest',0,1250],['suresh',0,10000]],1],
+    ['Contra','2026-12-18','Cash deposited in bank',[['bank1',30000,0],['cash',0,30000]]],
+    ['Payment','2026-12-20','Owner took money for personal use',[['drawings',10000,0],['bank1',0,10000]]]
+  ].sort((a,b) => a[1].localeCompare(b[1])).map(([type,date,note,lines,auto],i) => ({id:i+1,type,no:n[type]=(n[type]||0)+1,date,note,lines,auto:!!auto,cancel:''}));
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = v => (v < 0 ? '−' : '') + '₹' + Math.abs(v).toLocaleString('en-IN');
+const amt = v => v ? rs(v) : '';
+const drcr = v => v ? rs(Math.abs(v)) + (v > 0 ? ' Dr' : ' Cr') : '₹0';
+const day = d => d.split('-').reverse().join('-');
+const num = s => Math.max(0, Math.round(Number(s) || 0));
+const today = () => { const d = new Date(), s = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; return s < '2026-12-25' ? '2026-12-25' : s > FY1 ? FY1 : s; };
+const blankDraft = (type = 'Payment') => ({type, date:today(), note:'', lines:[['','',''],['','','']]});
+const blankLoan = () => ({mode:'loan', name:'', amount:50000, rate:2, upfront:true, acc:'bank1', who:'lakshmi', got:3000, def:200, int:1500, date:today()});
+
+let S;
+const fresh = () => ({ledgers:seedLedgers(), vouchers:seedVouchers(), draft:blankDraft(), loan:blankLoan(), sel:'', q:'', type:'', from:FY0, to:today()});
+const L = id => S.ledgers.find(l => l.id === id);
+const isCB = id => ['Cash-in-hand','Bank Accounts'].includes(L(id)?.group);
+const live = () => S.vouchers.filter(v => !v.cancel);
+// signed balance of a ledger up to a date (debit positive)
+const bal = (id, to = S.to, before = false) => live().filter(v => before ? v.date < to : v.date <= to).reduce((t,v) => t + v.lines.reduce((a,[x,d,c]) => x === id ? a + d - c : a, 0), L(id).open);
+const moved = (id, from, to) => live().filter(v => v.date >= from && v.date <= to).reduce((t,v) => t + v.lines.reduce((a,[x,d,c]) => x === id ? a + d - c : a, 0), 0);
+const side = k => S.ledgers.filter(l => GROUPS[l.group][0] === k);
+const profit = (from, to) => -[...side('I'), ...side('E')].reduce((t,l) => t + moved(l.id, from, to), 0);
+const total = v => v.lines.reduce((t,l) => t + l[1], 0);
+const nextNo = type => Math.max(0, ...S.vouchers.filter(v => v.type === type).map(v => v.no)) + 1;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+let tt; const toast = m => { $('#toast').textContent = m; clearTimeout(tt); tt = setTimeout(() => $('#toast').textContent = '', 4500); };
+const post = v => { const x = {id:Math.max(0,...S.vouchers.map(y => y.id)) + 1, no:nextNo(v.type), cancel:'', auto:false, ...v}; S.vouchers.push(x); if (x.date > S.to) S.to = x.date; save(); return x; };
+
+const options = (list, cur) => list.map(l => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
+const grouped = (cur, ok = () => true) => Object.keys(GROUPS).map(g => { const x = S.ledgers.filter(l => l.group === g && ok(l)); return x.length ? `<optgroup label="${esc(g)}">${options(x, cur)}</optgroup>` : ''; }).join('');
+const period = one => `<div class="card row">${one ? '' : `<label>From<input type="date" id="from" min="${FY0}" max="${FY1}" value="${S.from}"></label>`}<label>${one ? 'As on' : 'To'}<input type="date" id="to" min="${FY0}" max="${FY1}" value="${S.to}"></label><p class="soft" style="flex:2 1 200px">Financial year April 2026 to March 2027</p></div>`;
+const top = (t, extra = '') => `<div class="top"><h1>${t}</h1><div class="row">${extra}</div></div>`;
+const lbtn = (id, text) => `<button class="link" data-a="ledger" data-id="${esc(id)}">${esc(text ?? L(id).name)}</button>`;
+
+const fold = (k, sign, only) => Object.keys(GROUPS).filter(g => GROUPS[g][0] === k).map(g => {
+  const x = S.ledgers.filter(l => l.group === g).map(l => [l, sign * only(l)]).filter(r => r[1]);
+  if (!x.length) return '';
+  return `<details data-g="${esc(g)}"><summary><span>${esc(g)}</span><span class="n">${rs(x.reduce((t,r) => t + r[1], 0))}</span></summary>${x.map(([l,v]) => `<div class="leaf">${lbtn(l.id)}<span class="n">${rs(v)}</span></div>`).join('')}</details>`;
+}).join('');
+
+const linesTable = lines => `<table><thead><tr><th>Ledger</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>${lines.map(([id,d,c,name]) => `<tr><td>${esc(name || L(id).name)}</td><td class="n">${amt(d)}</td><td class="n">${amt(c)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${rs(lines.reduce((t,l) => t + l[1], 0))}</td><td class="n">${rs(lines.reduce((t,l) => t + l[2], 0))}</td></tr></tbody></table>`;
+
+// why a voucher cannot be saved yet ('' = ready)
+const problem = d => {
+  const x = d.lines.map(([id,a,b]) => [id,num(a),num(b)]).filter(l => l[0] || l[1] || l[2]);
+  const dr = x.reduce((t,l) => t + l[1], 0), cr = x.reduce((t,l) => t + l[2], 0);
+  if (x.some(l => !l[0])) return 'Choose a ledger on every line that has an amount.';
+  if (x.some(l => l[1] && l[2])) return 'Use debit or credit on a line, not both.';
+  if (!dr && !cr) return 'Choose the ledgers and enter the amounts.';
+  if (dr !== cr) return `Debit and credit differ by ${rs(Math.abs(dr - cr))}.`;
+  if (x.some(l => !l[1] && !l[2])) return 'Enter an amount on every line you use.';
+  if (d.type === 'Payment' && !x.some(l => isCB(l[0]) && l[2])) return 'A payment must credit cash or bank.';
+  if (d.type === 'Receipt' && !x.some(l => isCB(l[0]) && l[1])) return 'A receipt must debit cash or bank.';
+  if (d.type === 'Contra' && x.some(l => !isCB(l[0]))) return 'A contra uses only cash and bank ledgers.';
+  if (d.type === 'Journal' && x.some(l => isCB(l[0]))) return 'A journal cannot use cash or bank.';
+  if (!d.date || d.date < FY0 || d.date > FY1) return 'Choose a date in this financial year.';
+  for (const id of new Set(x.map(l => l[0]).filter(isCB))) { const after = bal(id, FY1) + x.filter(l => l[0] === id).reduce((t,l) => t + l[1] - l[2], 0); if (after < 0) return `${L(id).name} would go below zero.`; }
+  return '';
+};
+const loanLines = () => {
+  const o = S.loan;
+  if (o.mode === 'loan') {
+    const a = num(o.amount), i = o.upfront ? Math.round(a * (Number(o.rate) || 0) / 100) : 0, name = o.name.trim() || 'New customer';
+    const err = !o.name.trim() ? 'Enter the customer name.' : !a ? 'Enter the loan amount.' : i >= a ? 'Interest is more than the loan.' : bal(o.acc, FY1) < a - i ? `${L(o.acc).name} has only ${rs(bal(o.acc, FY1))}.` : '';
+    return {err, type:'Payment', lines:[['',a,0,name + ', new loan'],[o.acc,0,a - i],...(i ? [['interest',0,i]] : [])], facts:[['Customer receives', rs(a - i)],['Interest cut upfront', rs(i)],['Customer owes', rs(a)]]};
+  }
+  let left = num(o.got); const owed = bal(o.who, FY1), d = Math.min(left, num(o.def)); left -= d; const i = Math.min(left, num(o.int)); left -= i; const p = Math.min(left, owed), over = left - p;
+  const err = !num(o.got) ? 'Enter the amount received.' : over ? `This is ${rs(over)} more than the customer owes.` : '';
+  return {err, type:'Receipt', lines:[[o.acc,num(o.got),0],...(d ? [['default',0,d]] : []),...(i ? [['interest',0,i]] : []),...(p ? [[o.who,0,p]] : [])], facts:[['Default cleared', rs(d)],['Interest cleared', rs(i)],['Principal cleared', rs(p)],['Interest still pending', rs(num(o.int) - i)],['Loan balance after', rs(owed - p)]]};
+};
+const loanPreview = () => { const r = loanLines(); return `<h2>${r.type} voucher made for you</h2><div class="card flush">${linesTable(r.lines)}</div><div class="sum">${r.facts.map(([a,b]) => `<span>${a} <b>${b}</b></span>`).join('')}</div><p class="bad" role="status">${esc(r.err)}</p>`; };
+const totals = () => { const d = S.draft, dr = d.lines.reduce((t,l) => t + num(l[1]), 0), cr = d.lines.reduce((t,l) => t + num(l[2]), 0), e = problem(d); return `<span>Debit <b>${rs(dr)}</b></span><span>Credit <b>${rs(cr)}</b></span><b class="${e ? 'bad' : 'ok'}">${e ? esc(e) : 'Balanced. Ready to save.'}</b>`; };
+
+const V = {
+  'balance-sheet'() {
+    const p = profit(FY0, S.to), sum = (k, s) => side(k).reduce((t,l) => t + s * bal(l.id), 0);
+    const li = sum('L',-1) + Math.max(p,0), as = sum('A',1) + Math.max(-p,0);
+    const pl = `<div class="leaf" style="padding:8px 16px;border-bottom:1px solid var(--line)"><a href="#profit-loss" style="color:var(--blue)">${p < 0 ? 'Loss' : 'Profit'} for the year</a><b class="n">${rs(Math.abs(p))}</b></div>`;
+    return top('Balance sheet') + period(true) + `<div class="card flush"><div class="sheet"><section class="side"><h2>Liabilities (owes)</h2>${fold('L',-1,l => bal(l.id))}${p >= 0 ? pl : ''}<div class="grand"><span>Total</span><span class="n" id="tl">${rs(li)}</span></div></section><section class="side"><h2>Assets (owns)</h2>${fold('A',1,l => bal(l.id))}${p < 0 ? pl : ''}<div class="grand"><span>Total</span><span class="n" id="ta">${rs(as)}</span></div></section></div></div><p class="${li === as ? 'ok' : 'bad'}"><b>${li === as ? 'Both sides match.' : 'Difference ' + rs(Math.abs(li - as))}</b></p><p class="soft">Open a group, then a ledger, then a voucher. Interest is counted as income when received.</p>`;
+  },
+  'new-voucher'() {
+    const d = S.draft, ok = l => d.type === 'Contra' ? isCB(l.id) : d.type === 'Journal' ? !isCB(l.id) : true;
+    return top('New voucher') + `<div class="card"><div class="seg" role="group" aria-label="Voucher type">${Object.keys(TYPES).map(t => `<button data-a="type" data-id="${t}" aria-pressed="${t === d.type}">${t}</button>`).join('')}</div><p>${TYPES[d.type]}</p><div class="row"><label>Voucher number<input id="vno" value="${d.type} ${nextNo(d.type)}" readonly></label><label>Date<input type="date" id="vdate" min="${FY0}" max="${FY1}" value="${d.date}"></label></div><div class="lines">${d.lines.map((l,i) => `<div class="vl"><label>Ledger<select id="vl${i}" data-i="${i}" data-k="0"><option value="">Choose a ledger</option>${grouped(l[0], ok)}</select></label><label>Debit<input id="vd${i}" data-i="${i}" data-k="1" type="number" min="0" step="1" inputmode="numeric" value="${esc(l[1])}"></label><label>Credit<input id="vc${i}" data-i="${i}" data-k="2" type="number" min="0" step="1" inputmode="numeric" value="${esc(l[2])}"></label><button data-a="del" data-id="${i}" aria-label="Remove line ${i + 1}"${d.lines.length < 3 ? ' disabled' : ''}>Remove</button></div>`).join('')}</div><button data-a="add">Add line</button><label style="margin-top:14px">Narration<textarea id="vnote" rows="2" placeholder="What is this entry for?">${esc(d.note)}</textarea></label><div class="sum" id="tot" role="status">${totals()}</div><div class="row"><button class="main" id="vsave" data-a="save"${problem(d) ? ' disabled' : ''}>Save voucher</button><button data-a="clear">Clear</button><button data-a="example">Fill an example</button></div></div>`;
+  },
+  'loan-entry'() {
+    const o = S.loan, cb = S.ledgers.filter(l => isCB(l.id)), loans = S.ledgers.filter(l => l.group === LOANS && bal(l.id, FY1) > 0);
+    if (!loans.some(l => l.id === o.who) && loans.length) o.who = loans[0].id;
+    const f = (k, t, type = 'number', x = '') => `<label>${t}<input id="o-${k}" data-o="${k}" type="${type}" ${type === 'number' ? 'min="0" inputmode="decimal"' : ''} ${x} value="${esc(o[k])}"></label>`;
+    const acc = t => `<label>${t}<select id="o-acc" data-o="acc">${options(cb, o.acc)}</select></label>`, dt = f('date','Date','date',`min="${FY0}" max="${FY1}"`);
+    return top('Loan and due entry') + `<p>Staff fill the normal form. The accounting voucher is made automatically.</p><div class="seg" role="group" aria-label="Entry type"><button data-a="mode" data-id="loan" aria-pressed="${o.mode === 'loan'}">Give a loan</button><button data-a="mode" data-id="due" aria-pressed="${o.mode === 'due'}">Receive a due</button></div><div class="two"><div class="card"><div class="row">${o.mode === 'loan' ? f('name','Customer name','text') + f('amount','Loan amount') + f('rate','Interest % per month','number','step="0.1"') + acc('Pay from') + dt + `<label style="flex-basis:100%;color:var(--ink)"><input type="checkbox" id="o-upfront" data-o="upfront"${o.upfront ? ' checked' : ''}>Cut first month interest upfront</label>` : `<label>Loan<select id="o-who" data-o="who">${options(loans, o.who)}</select></label>` + f('got','Amount received') + f('def','Default due') + f('int','Interest due') + acc('Received in') + dt}</div><button class="main" id="osave" data-a="osave" style="margin-top:16px"${loanLines().err ? ' disabled' : ''}>${o.mode === 'loan' ? 'Give loan' : 'Save receipt'}</button></div><div class="card" id="oprev">${loanPreview()}</div></div>`;
+  },
+  vouchers() {
+    const q = S.q.toLowerCase(), x = S.vouchers.filter(v => v.date >= S.from && v.date <= S.to && (!S.type || v.type === S.type) && (!q || (v.note + v.type + ' ' + v.no + v.lines.map(l => L(l[0]).name).join()).toLowerCase().includes(q))).sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return top('Voucher list', '<button data-a="go" data-id="new-voucher" class="main">New voucher</button>') + period() + `<div class="card row"><label>Search<input id="q" type="search" value="${esc(S.q)}" placeholder="Narration, ledger or number"></label><label>Type<select id="ftype"><option value="">All types</option>${Object.keys(TYPES).map(t => `<option${t === S.type ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="card flush"><table class="stack"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th>Made by</th><th class="n">Amount</th></tr></thead><tbody>${x.map(v => `<tr${v.cancel ? ' class="off"' : ''}><td>${day(v.date)}</td><td><button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button></td><td>${esc(v.note)}</td><td><span class="tag">${v.cancel ? 'Cancelled' : v.auto ? 'Loan screen' : 'Voucher'}</span></td><td class="n">${rs(total(v))}</td></tr>`).join('') || '<tr><td colspan="5">No vouchers match. Change the dates or search.</td></tr>'}</tbody></table></div>`;
+  },
+  ledgers() {
+    if (S.sel && L(S.sel)) {
+      const l = L(S.sel); let run = bal(l.id, S.from, true); const open = run; let dr = 0, cr = 0;
+      const rows = live().filter(v => v.date >= S.from && v.date <= S.to && v.lines.some(x => x[0] === l.id)).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => { const d = v.lines.reduce((t,x) => x[0] === l.id ? t + x[1] : t, 0), c = v.lines.reduce((t,x) => x[0] === l.id ? t + x[2] : t, 0); run += d - c; dr += d; cr += c; return `<tr><td>${day(v.date)}</td><td>${esc(v.note)}</td><td><button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button></td><td class="n">${amt(d)}</td><td class="n">${amt(c)}</td><td class="n">${drcr(run)}</td></tr>`; }).join('');
+      return top(esc(l.name), '<button data-a="ledger" data-id="">All ledgers</button>') + `<p class="soft">Group: ${esc(l.group)}</p>` + period() + `<div class="card"><span class="soft">Closing balance on ${day(S.to)}</span><div class="big" id="closing">${drcr(run)}</div></div><div class="card flush"><table class="stack"><thead><tr><th>Date</th><th>Particulars</th><th>Voucher</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead><tbody><tr><td>${day(S.from)}</td><td>Opening balance</td><td></td><td class="n"></td><td class="n"></td><td class="n">${drcr(open)}</td></tr>${rows}<tr class="tot"><td></td><td>Total</td><td></td><td class="n">${rs(dr)}</td><td class="n">${rs(cr)}</td><td class="n">${drcr(run)}</td></tr></tbody></table></div>`;
+    }
+    const q = S.q.toLowerCase();
+    return top('Ledgers', '<button data-a="newledger" class="main">New ledger</button>') + `<div class="card row"><label>Search<input id="q" type="search" value="${esc(S.q)}" placeholder="Ledger or group name"></label></div><div class="card flush"><table><thead><tr><th>Ledger</th><th>Group</th><th class="n">Balance</th></tr></thead><tbody>${Object.keys(GROUPS).flatMap(g => S.ledgers.filter(l => l.group === g && (l.name + g).toLowerCase().includes(q))).map(l => `<tr><td>${lbtn(l.id)}</td><td>${esc(l.group)}</td><td class="n">${drcr(bal(l.id))}</td></tr>`).join('') || '<tr><td colspan="3">No ledger matches this search.</td></tr>'}</tbody></table></div><p class="soft">Dr = debit balance. Cr = credit balance. Balances as on ${day(S.to)}.</p>`;
+  },
+  'trial-balance'() {
+    let d = 0, c = 0; const rows = Object.keys(GROUPS).flatMap(g => S.ledgers.filter(l => l.group === g)).map(l => { const b = bal(l.id); if (!b) return ''; b > 0 ? d += b : c -= b; return `<tr><td>${lbtn(l.id)}</td><td class="n">${b > 0 ? rs(b) : ''}</td><td class="n">${b < 0 ? rs(-b) : ''}</td></tr>`; }).join('');
+    return top('Trial balance') + period(true) + `<div class="card flush"><table><thead><tr><th>Ledger</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>${rows}<tr class="tot"><td>Total</td><td class="n" id="td">${rs(d)}</td><td class="n" id="tc">${rs(c)}</td></tr></tbody></table></div><p class="${d === c ? 'ok' : 'bad'}"><b>${d === c ? 'Debit and credit match.' : 'Difference ' + rs(Math.abs(d - c))}</b></p>`;
+  },
+  'profit-loss'() {
+    const m = l => moved(l.id, S.from, S.to), p = profit(S.from, S.to), i = -side('I').reduce((t,l) => t + m(l), 0), e = side('E').reduce((t,l) => t + m(l), 0);
+    return top('Profit and loss') + period() + `<div class="card"><span class="soft">${p < 0 ? 'Loss' : 'Profit'}, ${day(S.from)} to ${day(S.to)}</span><div class="big ${p < 0 ? 'bad' : 'ok'}" id="pl">${rs(Math.abs(p))}</div></div><div class="card flush"><div class="sheet"><section class="side"><h2>Expenses</h2>${fold('E',1,m)}<div class="grand"><span>Total</span><span class="n">${rs(e)}</span></div></section><section class="side"><h2>Income</h2>${fold('I',-1,m)}<div class="grand"><span>Total</span><span class="n">${rs(i)}</span></div></section></div></div>`;
+  },
+  daybook() {
+    const rows = live().filter(v => v.date >= S.from && v.date <= S.to).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => {
+      const lineDetails = v.lines.map(l => `${esc(L(l[0]).name)} (Dr: ${amt(l[1])}, Cr: ${amt(l[2])})`).join('; ');
+      return `<tr><td>${day(v.date)}</td><td>${v.type} ${v.no}</td><td>${esc(v.note)}</td><td>${lineDetails}</td><td class="n">${rs(total(v))}</td></tr>`;
+    }).join('');
+    return top('Day book') + period() + `<p class="soft">All transactions in chronological order. Total amount = sum of debit amounts in each transaction.</p><div class="card flush"><table class="stack"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th>Details (Ledger Dr/Cr)</th><th class="n">Amount</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No transactions in this period.</td></tr>'}</tbody></table></div>`;
+  },
+  cashbook() {
+    const cashLedger = S.ledgers.find(l => l.group === 'Cash-in-hand');
+    if (!cashLedger) return top('Cash book') + `<p class="bad">No cash ledger found.</p>`;
+    let run = bal(cashLedger.id, S.from, true); const open = run; let dr = 0, cr = 0;
+    const rows = live().filter(v => v.date >= S.from && v.date <= S.to && v.lines.some(x => x[0] === cashLedger.id)).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => {
+      const d = v.lines.reduce((t,x) => x[0] === cashLedger.id ? t + x[1] : t, 0), c = v.lines.reduce((t,x) => x[0] === cashLedger.id ? t + x[2] : t, 0);
+      run += d - c; dr += d; cr += c;
+      const particulars = v.lines.filter(x => x[0] !== cashLedger.id).map(x => esc(L(x[0]).name)).join(', ') || esc(v.note);
+      return `<tr><td>${day(v.date)}</td><td>${particulars}</td><td class="n">${amt(c)}</td><td class="n">${amt(d)}</td></tr>`;
+    }).join('');
+    return top('Cash book', `<span>${day(S.from)} to ${day(S.to)}</span>`) + `<div class="card"><span class="soft">Cash account balance</span><div class="big">${drcr(run)}</div></div><div class="card flush"><table class="stack"><thead><tr><th>Date</th><th>Particulars</th><th class="n">Credit</th><th class="n">Debit</th></tr></thead><tbody><tr><td>${day(S.from)}</td><td>Opening balance</td><td class="n"></td><td class="n">${drcr(open)}</td></tr>${rows}<tr class="tot"><td></td><td>Total</td><td class="n">${rs(cr)}</td><td class="n">${rs(dr)}</td></tr></tbody></table></div>`;
+  },
+  bankbook() {
+    const banks = S.ledgers.filter(l => l.group === 'Bank Accounts');
+    if (!banks.length) return top('Bank book') + `<p class="bad">No bank accounts found.</p>`;
+    let totalDr = 0, totalCr = 0;
+    const bankSections = banks.map(bankLedger => {
+      let run = bal(bankLedger.id, S.from, true); const open = run; let dr = 0, cr = 0;
+      const rows = live().filter(v => v.date >= S.from && v.date <= S.to && v.lines.some(x => x[0] === bankLedger.id)).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => {
+        const d = v.lines.reduce((t,x) => x[0] === bankLedger.id ? t + x[1] : t, 0), c = v.lines.reduce((t,x) => x[0] === bankLedger.id ? t + x[2] : t, 0);
+        run += d - c; dr += d; cr += c;
+        const particulars = v.lines.filter(x => x[0] !== bankLedger.id).map(x => esc(L(x[0]).name)).join(', ') || esc(v.note);
+        return `<tr><td>${day(v.date)}</td><td>${particulars}</td><td class="n">${amt(c)}</td><td class="n">${amt(d)}</td></tr>`;
+      }).join('');
+      totalDr += dr; totalCr += cr;
+      return `<h2 style="margin-top:20px">${esc(bankLedger.name)}</h2><div class="card flush"><table class="stack"><thead><tr><th>Date</th><th>Particulars</th><th class="n">Credit</th><th class="n">Debit</th></tr></thead><tbody><tr><td>${day(S.from)}</td><td>Opening balance</td><td class="n"></td><td class="n">${drcr(open)}</td></tr>${rows}<tr class="tot"><td></td><td>Closing</td><td class="n">${rs(cr)}</td><td class="n">${rs(dr)}</td></tr></tbody></table></div>`;
+    }).join('');
+    return top('Bank book', `<span>${day(S.from)} to ${day(S.to)}</span>`) + bankSections + `<div class="card" style="margin-top:20px"><p class="soft"><b>All banks combined</b></p><p>Total Debit: ${rs(totalDr)}, Total Credit: ${rs(totalCr)}</p></div>`;
+  }
+};
+const view = () => { const h = location.hash.slice(1); return V[h] ? h : 'dashboard'; };
+const draw = keep => {
+  const open = keep ? [...document.querySelectorAll('details[open]')].map(d => d.dataset.g) : [];
+  $('#main').innerHTML = V[view()]();
+  document.querySelectorAll('details').forEach(d => { if (open.includes(d.dataset.g)) d.open = true; });
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + view() ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
+  afterDraw();
+};
+const go = h => { if (view() === h) { draw(); scrollTo(0,0); } else location.hash = h; };
+const showVoucher = v => {
+  $('#dlg').innerHTML = `<h2>${v.type} voucher ${v.no}</h2><p>${day(v.date)}. ${esc(v.note)}</p>${linesTable(v.lines)}${v.cancel ? `<p class="bad" style="margin-top:14px">Cancelled. Reason: ${esc(v.cancel)}</p>` : v.auto ? '<p class="soft" style="margin-top:14px">Made by the loan screen, so it can be changed only from that loan or receipt.</p>' : `<label style="margin-top:14px">Reason to cancel this voucher<input id="why"></label>`}<div class="row" style="margin-top:16px"><button class="main" data-a="close">Close</button>${v.cancel || v.auto ? '' : `<button data-a="cancel" data-id="${v.id}">Cancel voucher</button>`}</div>`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+};
+const A = {
+  go:id => go(id), close:() => $('#dlg').close(), view:id => showVoucher(S.vouchers.find(v => v.id == id)),
+  ledger(id) { S.sel = id; S.q = ''; $('#dlg').open && $('#dlg').close(); go('ledgers'); },
+  cancel(id) { const r = $('#why').value.trim(); if (!r) { $('#why').placeholder = 'Type a reason first'; $('#why').focus(); return; } S.vouchers.find(v => v.id == id).cancel = r; save(); $('#dlg').close(); draw(); toast('Voucher cancelled. It stays in the list, and balances are updated.'); },
+  type(id) { S.draft.type = id; if (id === 'Contra' || id === 'Journal') S.draft.lines.forEach(l => { if (l[0] && isCB(l[0]) !== (id === 'Contra')) l[0] = ''; }); draw(); },
+  add() { S.draft.lines.push(['','','']); draw(); $(`#vl${S.draft.lines.length - 1}`).focus(); },
+  del(id) { S.draft.lines.splice(id, 1); draw(); }, clear() { S.draft = blankDraft(S.draft.type); draw(); },
+  example() { const t = S.draft.type; S.draft = {type:t, date:today(), ...{Payment:{note:'December rent',lines:[['rent',8000,''],['bank1','',8000]]},Receipt:{note:'Owner added money',lines:[['bank1',25000,''],['capital','',25000]]},Contra:{note:'Cash withdrawn from bank',lines:[['cash',10000,''],['bank1','',10000]]},Journal:{note:'Principal waived for loan 102',lines:[['waiver',2000,''],['suresh','',2000]]}}[t]}; draw(); },
+  save() { const d = S.draft; if (problem(d)) return; const v = post({type:d.type, date:d.date, note:d.note.trim() || d.type + ' entry', lines:d.lines.map(([i,a,b]) => [i,num(a),num(b)]).filter(l => l[0])}); S.draft = blankDraft(d.type); draw(); toast(`${v.type} ${v.no} saved. Ledgers and balance sheet are updated.`); showVoucher(v); },
+  mode(id) { S.loan.mode = id; draw(); },
+  osave() {
+    const r = loanLines(), o = S.loan; if (r.err || !o.date || o.date < FY0 || o.date > FY1) return toast(r.err || 'Choose a date in this financial year.');
+    let note = 'Due from ' + (o.mode === 'due' ? L(o.who).name : '');
+    if (o.mode === 'loan') { const no = 100 + S.ledgers.filter(l => l.group === LOANS).length, id = 'c' + Date.now(); S.ledgers.push({id, name:`${o.name.trim()}, loan ${no}`, group:LOANS, open:0}); r.lines[0] = [id, r.lines[0][1], 0]; note = `Loan ${no} given at ${Number(o.rate) || 0}%${o.upfront ? ', first month interest cut' : ''}`; }
+    const v = post({type:r.type, date:o.date, note, lines:r.lines.map(l => l.slice(0,3)), auto:true}); S.loan = {...blankLoan(), mode:o.mode}; save(); draw(); toast(`Saved. ${v.type} ${v.no} was made automatically.`); showVoucher(v);
+  },
+  newledger() { $('#dlg').innerHTML = `<h2>New ledger</h2><label>Ledger name<input id="lname"></label><label style="margin-top:12px">Group<select id="lgroup">${Object.keys(GROUPS).map(g => `<option>${esc(g)}</option>`).join('')}</select></label><p class="bad" id="lerr" role="alert"></p><div class="row"><button class="main" data-a="saveledger">Save ledger</button><button data-a="close">Close</button></div>`; $('#dlg').showModal(); },
+  saveledger() { const n = $('#lname').value.trim(); if (!n) return $('#lerr').textContent = 'Enter a ledger name.'; if (S.ledgers.some(l => l.name.toLowerCase() === n.toLowerCase())) return $('#lerr').textContent = 'This ledger already exists.'; S.ledgers.push({id:'l' + Date.now(), name:n, group:$('#lgroup').value, open:0}); save(); $('#dlg').close(); draw(); toast('Ledger added.'); },
+  reset() { S = fresh(); save(); go('balance-sheet'); toast('Sample data restored.'); }
+};
+// ---------------------------------------------------------------- finance module
+// Reads the same ledgers and vouchers as the accounts screens. Only customer details live in S.fin.
+const LT = ['Daily','Weekly','Monthly'];
+const F = () => S.fin ??= {
+  meta:{
+    deepa:{phone:'98765 00014',type:'Monthly',rate:2,date:'2026-03-05',upfront:true}, ravi:{phone:'98765 00001',def:200}, suresh:{phone:'98765 00002'},
+    lakshmi:{phone:'98765 00003',def:200}, mahesh:{phone:'98765 00004'}, anitha:{phone:'98765 00005'}
+  },
+  // closed in the last financial year, so they have no entries in this year's accounts
+  old:[
+    {no:93,name:'Venkat Das',phone:'98765 00011',type:'Weekly',amount:30000,rate:2,date:'2025-05-04',closed:'2025-09-06'},
+    {no:94,name:'Sunita Jain',phone:'98765 00012',type:'Monthly',amount:80000,rate:2.5,date:'2025-06-18',closed:'2025-10-02'},
+    {no:95,name:'Imran Khan',phone:'98765 00013',type:'Daily',amount:45000,rate:2,date:'2025-07-09',closed:'2025-11-11'},
+    {no:96,name:'Deepa Nair',phone:'98765 00014',type:'Monthly',amount:120000,rate:1.5,date:'2025-08-21',closed:'2025-12-15'}
+  ]
+};
+const U = {tab:{}, filter:{}, page:{}, range:{}, find:{}, pick:'', settle:false, party:'', month:'', acc:''};
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dt = s => new Date(s + 'T00:00:00');
+const nextMonth = s => { const d = dt(s), k = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(k, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); };
+const ord = s => { const [y,m,d] = s.split('-').map(Number); return y * 360 + m * 30 + Math.min(d, 30); }; // 30 days = one month
+const noOf = s => +([...String(s).matchAll(/\bloan (\d+)/gi)].pop()?.[1] || 0);
+const cr = (v, id) => v.lines.reduce((t,l) => l[0] === id ? t + l[2] - l[1] : t, 0);
+const own = l => live().filter(v => v.loan === l.id || v.lines.some(x => x[0] === l.id) || (v.auto && noOf(l.name) && noOf(v.note) === noOf(l.name)));
+// sample rule: monthly rate on remaining principal, counted by day
+const interestDue = (x, to) => {
+  let at = x.upfront ? nextMonth(x.date) : x.date, p = L(x.id).open, acc = 0;
+  for (const v of x.own.filter(v => cr(v, x.id)).sort((a,b) => a.date.localeCompare(b.date))) {
+    if (v.date > to) break;
+    if (v.date > at) { acc += p * x.rate / 3000 * (ord(v.date) - ord(at)); at = v.date; }
+    p -= cr(v, x.id);
+  }
+  if (to > at) acc += p * x.rate / 3000 * (ord(to) - ord(at));
+  const paid = x.own.filter(v => v !== x.give && v.date <= to).reduce((t,v) => t + cr(v, 'interest'), 0);
+  return Math.max(0, Math.round(acc - paid));
+};
+const loanOf = l => {
+  const m = F().meta[l.id] || {}, o = own(l), give = o.find(v => v.type === 'Payment' && cr(v, l.id) < 0);
+  const x = {id:l.id, own:o, give, no:noOf(l.name) || '', name:l.name.replace(/, loan \d+$/, ''), phone:m.phone || '', type:m.type || 'Monthly', g:m.g,
+    amount:Math.max(l.open,0) + o.reduce((t,v) => t + Math.max(-cr(v, l.id), 0), 0), date:m.date || give?.date || o[0]?.date || FY0,
+    rate:m.rate ?? (parseFloat(give?.note.match(/given at ([\d.]+)%/)?.[1]) || 0), upfront:m.upfront ?? !!(give && cr(give, 'interest') > 0),
+    status:m.status || 'Active', closed:m.closed || '', got:m.got, waived:m.waived, reason:m.reason, bal:bal(l.id, FY1)};
+  x.defPaid = o.reduce((t,v) => t + cr(v, 'default'), 0);
+  x.def = x.status === 'Active' ? Math.max(0, (m.def || 0) - x.defPaid) : 0;
+  x.int = x.status === 'Active' ? interestDue(x, today()) : 0;
+  x.days = x.bal > 0 && x.rate ? Math.round(x.int / (x.bal * x.rate / 3000)) : 0;
+  return x;
+};
+const loans = () => S.ledgers.filter(l => l.group === LOANS).map(loanOf).filter(x => x.amount);
+const active = () => loans().filter(x => x.status === 'Active');
+const closedLoans = () => [...F().old.map(o => ({...o, id:'old' + o.no, status:'Closed', old:true, bal:0})), ...loans().filter(x => x.status === 'Closed')].sort((a,b) => b.closed.localeCompare(a.closed));
+const settled = () => loans().filter(x => x.status === 'Settled');
+const sumOf = (x, k) => x.reduce((t,l) => t + l[k], 0);
+
+const tabs = (def = 'Total', list = [...LT, 'Total']) => `<div class="seg" role="group" aria-label="Show">${list.map(t => `<button data-a="ftab" data-id="${t}" aria-pressed="${t === (U.tab[view()] || def)}">${t}</button>`).join('')}</div>`;
+const tab = (def = 'Total') => U.tab[view()] || def;
+const byType = x => tab() === 'Total' ? x : x.filter(l => l.type === tab());
+const span = t => { const to = today(), d = dt(to); if (t === 'Weekly') d.setDate(d.getDate() - (d.getDay() + 6) % 7); if (t === 'Monthly') d.setDate(1); const from = t === 'Total' ? FY0 : ymd(d); return [from < FY0 ? FY0 : from, to]; };
+const tile = (t, v, note = '', href = '') => `<${href ? `a href="#${href}"` : 'div'} class="card tile"><span class="soft">${t}</span><b class="big">${v}</b>${note ? `<span class="soft">${note}</span>` : ''}</${href ? 'a' : 'div'}>`;
+const tiles = (...x) => `<div class="tiles">${x.join('')}</div>`;
+const table = (head, rows, empty, foot = '') => `<div class="card flush wide"><table class="stack"><thead><tr>${head.map(h => `<th${h[0] === '>' ? ' class="n"' : ''}>${h.replace(/^>/, '')}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c,i) => `<td${head[i][0] === '>' ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('') || `<tr><td data-l="" colspan="${head.length}">${empty}</td></tr>`}${foot && rows.length ? `<tr class="tot">${foot.map((c,i) => `<td${head[i][0] === '>' ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>` : ''}</tbody></table></div>`;
+const inp = (n, t, type = 'text', v = '', x = '') => `<label>${t}<input name="${n}" type="${type}" value="${esc(v)}" ${type === 'number' ? 'min="0" inputmode="decimal"' : ''} ${x}></label>`;
+const sel = (n, t, list, cur) => `<label>${t}<select name="${n}">${list.map(([v,s]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`;
+const cbList = () => S.ledgers.filter(l => isCB(l.id)).map(l => [l.id, l.name]);
+const banks = () => S.ledgers.filter(l => l.group === 'Bank Accounts');
+const cashes = () => S.ledgers.filter(l => l.group === 'Cash-in-hand');
+const facts = x => `<div class="sum">${x.map(([a,b]) => `<span>${a} <b>${b}</b></span>`).join('')}</div>`;
+const cards = x => `<div class="tiles">${x.map(([h,t,s]) => `<a class="card tile" href="#${h}"><b style="font-size:20px;font-weight:500;color:var(--blue)">${t}</b><span class="soft">${s}</span></a>`).join('')}</div>`;
+
+// name search that also finds near spellings
+const near = (a, b) => { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + (a[i-1] !== b[j-1])); p = c; } return p[b.length]; };
+const nameHit = (name, q) => { q = q.trim().toLowerCase(); name = name.toLowerCase(); return !q || name.includes(q) || q.split(/\s+/).every(w => name.split(/\s+/).some(n => n.startsWith(w) || (w.length > 3 && near(w, n) <= (w.length > 5 ? 2 : 1)))); };
+const digits = s => String(s).replace(/\D/g, '');
+const matches = (x, f) => x.filter(l => nameHit(l.name, f.name || '') && (!f.phone || digits(l.phone).includes(digits(f.phone))) && (!f.amount || l.amount === +f.amount) && (!f.rate || l.rate === +f.rate) && (!f.date || l.date === f.date) && (!f.closed || l.closed === f.closed));
+const filters = shut => { const f = U.filter[view()] || {}; return `<form class="card row" data-form="filter">${inp('name','Name','text',f.name)}${inp('phone','Phone number','tel',f.phone)}${inp('amount','Loan amount','number',f.amount)}${inp('rate','Interest %','number',f.rate,'step="0.1"')}${inp('date','Loan date (optional)','date',f.date)}${shut ? inp('closed','Closed date','date',f.closed) : ''}<button class="main">Search</button><button type="button" data-a="fclear">Clear</button></form>`; };
+const pager = (x, row) => { const n = x.length, last = Math.max(0, Math.ceil(n / 5) - 1), p = Math.min(U.page[view()] || 0, last); return [x.slice(p * 5, p * 5 + 5).map(row), n > 5 ? `<div class="row" style="justify-content:flex-end;align-items:center;margin-bottom:16px"><span class="soft">${p * 5 + 1} to ${Math.min(n, p * 5 + 5)} of ${n}</span><button data-a="fpage" data-id="${p - 1}"${p ? '' : ' disabled'}>Previous</button><button data-a="fpage" data-id="${p + 1}"${p < last ? '' : ' disabled'}>Next</button></div>` : '']; };
+const eye = l => `<button class="link" data-a="fpanel" data-id="${esc(l.id)}" aria-label="View ${esc(l.name)}, loan ${l.no}">View</button>`;
+const lrow = l => [esc(l.name), esc(l.phone), rs(l.amount), l.rate + '%', day(l.date)];
+const LH = ['Name','Phone number','>Loan amount','>Interest %','Loan date'];
+
+// one loan picked by name or phone, used by due entry and close loan
+const finder = verb => {
+  const f = U.find, hit = matches(active(), f), x = active().find(l => l.id === U.pick);
+  return `<form class="card row" data-form="find">${inp('name','Name','text',f.name)}${inp('phone','Phone number','tel',f.phone)}<button class="main">Search</button></form>` + (x ? `<div class="card"><div class="top" style="margin:0"><h2 style="margin:0">Loan details</h2><button data-a="fpick" data-id="">Choose another loan</button></div>${facts([['Name',esc(x.name)],['Loan',x.no],['Phone',esc(x.phone) || 'Not given'],['Loan amount',rs(x.amount)],['Interest',x.rate + '%'],['Loan date',day(x.date)],['Remaining principal',rs(x.bal)]])}</div>` : table([...LH,'>Remaining',''], hit.map(l => [...lrow(l), rs(l.bal), `<button data-a="fpick" data-id="${esc(l.id)}">${verb}</button>`]), 'No active loan matches. Check the name or phone number.'));
+};
+const lastDate = x => x.own.reduce((d,v) => v.date > d ? v.date : d, x.date < FY0 ? FY0 : x.date);
+const badDate = (x, d) => !d || d < lastDate(x) || d > today() ? `Choose a date from ${day(lastDate(x))} to ${day(today())}.` : '';
+const val = (f, n) => f.elements[n]?.type === 'checkbox' ? f.elements[n].checked : f.elements[n]?.value ?? '';
+
+const calc = {
+  loan(f) {
+    const v = n => val(f, n), a = num(v('amount')), rate = Number(v('rate')) || 0, i = v('upfront') ? Math.round(a * rate / 100) : 0, doc = num(v('doc')), acc = v('acc'), have = bal(acc, FY1);
+    const err = !v('name').trim() ? 'Enter the customer name.' : digits(v('phone')).length !== 10 ? 'Enter a 10 digit phone number.' : !a ? 'Enter the loan amount.' : rate <= 0 ? 'Enter the interest %.' : i >= a ? 'Interest is more than the loan.' : !v('date') || v('date') < FY0 || v('date') > today() ? `Choose a date from ${day(FY0)} to ${day(today())}.` : have < a - i ? `${L(acc).name} has only ${rs(have)}.` : '';
+    return {err, a, i, doc, rate, acc, facts:[['Loan amount',rs(a)],['Interest cut upfront',rs(i)],['Customer receives',rs(a - i)],['Document charge collected',rs(doc)]]};
+  },
+  due(f) {
+    const x = active().find(l => l.id === U.pick), date = val(f,'date'), got = num(val(f,'got')), def = num(val(f,'def')), bd = badDate(x, date), int = bd ? x.int : interestDue(x, date);
+    let left = got; const d = Math.min(left, def); left -= d; const i = Math.min(left, int); left -= i; const p = Math.min(left, x.bal), over = left - p;
+    return {err:bd || (!got ? 'Enter the amount received.' : over ? `This is ${rs(over)} more than the customer owes.` : ''), x, date, got, def, d, i, p, facts:[['Interest due',rs(int)],['Default cleared',rs(d)],['Interest cleared',rs(i)],['Principal cleared',rs(p)],['Interest still pending',rs(int - i)],['Principal after',rs(x.bal - p)]]};
+  },
+  shut(f) {
+    const x = active().find(l => l.id === U.pick), date = val(f,'date'), bd = badDate(x, date), def = num(val(f,'def')), int = bd ? x.int : interestDue(x, date), due = x.bal + int + def, s = U.settle, got = s ? num(val(f,'got')) : due;
+    let left = got, p, i, d;
+    if (s) { p = Math.min(left, x.bal); left -= p; i = Math.min(left, int); left -= i; d = Math.min(left, def); } else { p = x.bal; i = int; d = def; }
+    const err = bd || (s && !got ? 'Enter the agreed amount.' : s && got >= due ? 'The agreed amount must be less than the total due. For the full amount, use Close loan.' : s && !val(f,'reason').trim() ? 'Enter the reason for the settlement.' : '');
+    return {err, x, date, got, due, p, i, d, def, facts:[['Remaining principal',rs(x.bal)],['Interest due',rs(int)],['Default',rs(def)],['Total to collect',rs(due)],...(s ? [['Customer pays',rs(got)],['Amount waived',rs(Math.max(0, due - got))]] : [])]};
+  }
+};
+const preview = f => { const k = f.dataset.form, r = calc[k](f), box = f.querySelector('[data-prev]'); box.innerHTML = facts(r.facts) + `<p class="bad" role="status">${esc(r.err)}</p>`; f.querySelector('button.main').disabled = !!r.err; };
+const setMeta = (id, m) => { F().meta[id] = {...F().meta[id], ...m}; };
+const lines = (...x) => x.filter(l => l[1] || l[2]);
+
+const submit = {
+  filter(f) { U.filter[view()] = Object.fromEntries(new FormData(f)); U.page[view()] = 0; draw(); },
+  find(f) { U.find = Object.fromEntries(new FormData(f)); U.pick = ''; draw(); },
+  range(f) { const o = Object.fromEntries(new FormData(f)), was = rangeOf(); let {one, a, b} = o; if (one && one !== was.one) a = b = one; else if (a !== was.a || b !== was.b) one = ''; if (!a || !b || a > b) return toast('Choose a from date that is before the to date.'); U.range[view()] = {one, a, b, custom:true}; delete U.tab[view()]; if (o.acc !== undefined) U.acc = o.acc; draw(); },
+  month(f) { U.month = val(f,'month'); draw(); },
+  party(f) { U.party = val(f,'party'); draw(); },
+  loan(f) {
+    const r = calc.loan(f), v = n => val(f, n); if (r.err) return toast(r.err);
+    const no = 100 + S.ledgers.filter(l => l.group === LOANS).length, id = 'c' + Date.now(), name = v('name').trim();
+    S.ledgers.push({id, name:`${name}, loan ${no}`, group:LOANS, open:0});
+    setMeta(id, {phone:digits(v('phone')).replace(/^(.{5})/, '$1 '), type:v('type'), rate:r.rate, upfront:v('upfront'), g:{name:v('gname').trim(), phone:v('gphone').trim(), rel:v('grel').trim()}});
+    const x = post({type:'Payment', date:v('date'), note:`Loan ${no} given at ${r.rate}%${r.i ? ', first month interest cut' : ''}`, lines:lines([id,r.a,0],[r.acc,0,r.a - r.i],['interest',0,r.i]), auto:true, loan:id});
+    if (r.doc) post({type:'Receipt', date:v('date'), note:`Document charge, loan ${no}`, lines:[[r.acc,r.doc,0],['doccharge',0,r.doc]], auto:true, loan:id});
+    draw(); toast(`Loan ${no} created. ${x.type} voucher ${x.no} was made automatically.`); showVoucher(x);
+  },
+  due(f) {
+    const r = calc.due(f); if (r.err) return toast(r.err);
+    setMeta(r.x.id, {def:r.x.defPaid + r.def});
+    const v = post({type:'Receipt', date:r.date, note:`Due from ${r.x.name}, loan ${r.x.no}`, lines:lines([val(f,'acc'),r.got,0],['default',0,r.d],['interest',0,r.i],[r.x.id,0,r.p]), auto:true, loan:r.x.id});
+    U.pick = ''; draw(); toast(`Due saved. Receipt voucher ${v.no} was made automatically.`); showVoucher(v);
+  },
+  shut(f) {
+    const r = calc.shut(f), s = U.settle, x = r.x; if (r.err) return toast(r.err);
+    const w = x.bal - r.p; let v;
+    if (r.got) v = post({type:'Receipt', date:r.date, note:`${s ? 'Settlement' : 'Closing amount'} from ${x.name}, loan ${x.no}`, lines:lines([val(f,'acc'),r.got,0],['default',0,r.d],['interest',0,r.i],[x.id,0,r.p]), auto:true, loan:x.id});
+    if (w) post({type:'Journal', date:r.date, note:`Principal waived in settlement, loan ${x.no}`, lines:[['waiver',w,0],[x.id,0,w]], auto:true, loan:x.id});
+    setMeta(x.id, {def:x.defPaid + r.def, status:s ? 'Settled' : 'Closed', closed:r.date, got:r.got, waived:r.due - r.got, reason:s ? val(f,'reason').trim() : ''}); save();
+    U.pick = ''; go(s ? 'settlement-loan' : 'closed-loans'); toast(`Loan ${x.no} ${s ? 'settled' : 'closed'}.${v ? ` Receipt voucher ${v.no} was made automatically.` : ''}`);
+  },
+  account(f) {
+    const n = val(f,'name').trim(), id = f.dataset.id, e = f.querySelector('.bad');
+    if (!n) return e.textContent = 'Enter an account name.'; if (S.ledgers.some(l => l.id !== id && l.name.toLowerCase() === n.toLowerCase())) return e.textContent = 'This name is already used.';
+    id ? L(id).name = n : S.ledgers.push({id:'b' + Date.now(), name:n, group:'Bank Accounts', open:0}); save(); $('#dlg').close(); draw(); toast(id ? 'Account name changed.' : 'Account added. Move money into it with a contra voucher.');
+  }
+};
+
+const rangeOf = () => { const r = U.range[view()]; if (r?.custom) return r; const [a,b] = span(tab('Monthly')); return {one:'', a, b}; };
+const rangeForm = (extra = '') => { const r = rangeOf(), x = `min="${FY0}" max="${FY1}"`; return tabs(U.range[view()]?.custom ? '' : 'Monthly', LT) + `<form class="card row" data-form="range">${extra}${inp('one','Single day','date',r.one,x)}${inp('a','From date','date',r.a,x)}${inp('b','To date','date',r.b,x)}<button class="main">View</button></form>`; };
+const sumBal = (ids, d, before) => ids.reduce((t,i) => t + bal(i, d, before), 0);
+const book = (title, ids, extra = '', name = '') => {
+  const {a, b} = rangeOf(), open = sumBal(ids, a, true); let run = open, din = 0, dout = 0;
+  const rows = live().filter(v => v.date >= a && v.date <= b && (!name || v.lines.some(l => ids.includes(l[0])))).sort((x,y) => x.date.localeCompare(y.date) || x.id - y.id).map(v => { let i = 0, o = 0; v.lines.forEach(l => { if (ids.includes(l[0])) { i += l[1]; o += l[2]; } }); run += i - o; din += i; dout += o; return [day(v.date), esc(v.note), `<button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button>`, amt(i), amt(o), rs(run)]; });
+  return top(title) + rangeForm(extra) + tiles(tile('Opening balance', rs(open), 'Before ' + day(a)), tile('Money in', rs(din)), tile('Money out', rs(dout)), tile('Closing balance', rs(run), 'On ' + day(b))) + table(['Date','Particulars','Voucher','>Money in','>Money out','>Balance'], rows, 'No entries in these dates. Choose other dates.', ['','Total','',rs(din),rs(dout),rs(run)]);
+};
+const monthsSoFar = () => { const r = []; for (let d = dt(FY0); ymd(d) <= today(); d.setMonth(d.getMonth() + 1)) r.push(ymd(d).slice(0,7)); return r; };
+const mName = m => dt(m + '-01').toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+const monthFigures = m => {
+  const a = m + '-01', e = dt(a); e.setMonth(e.getMonth() + 1); e.setDate(0); const b = ymd(e), v = live().filter(x => x.date >= a && x.date <= b), ids = S.ledgers.filter(l => l.group === LOANS).map(l => l.id);
+  const lo = (t, k) => v.filter(x => x.type === t).reduce((s,x) => s + x.lines.reduce((q,l) => ids.includes(l[0]) ? q + l[k] : q, 0), 0), mv = i => -moved(i, a, b);
+  return {given:lo('Payment',1), prin:lo('Receipt',2), int:mv('interest'), def:mv('default'), other:side('I').filter(l => !['interest','default'].includes(l.id)).reduce((t,l) => t + mv(l.id), 0), exp:-side('E').reduce((t,l) => t + mv(l.id), 0), close:sumBal(cbList().map(c => c[0]), b)};
+};
+
+Object.assign(V, {
+  dashboard() {
+    const x = byType(active()), c = byType(closedLoans()), s = byType(settled()), t = today(), ids = cbList().map(l => l[0]);
+    return top('Dashboard') + tabs() + tiles(
+      tile('Active loans', rs(sumOf(x,'amount')), `${x.length} live loan${x.length === 1 ? '' : 's'}`, 'active-loans'), tile('Closed loans', rs(sumOf(c,'amount')), `${c.length} loan${c.length === 1 ? '' : 's'}`, 'closed-loans'),
+      tile('Settlement loan', rs(sumOf(s,'amount')), `${s.length} loan${s.length === 1 ? '' : 's'}`, 'settlement-loan'), tile('Pending interest', rs(sumOf(x,'int') + sumOf(x,'def')), 'Total to be paid (interest + default)', 'pending-interest'),
+      tile('Opening balance', rs(sumBal(ids, t, true)), "Previous day's closing: in hand + all bank accounts", 'opening-balance'), tile('Closing balance', rs(sumBal(ids, t)), 'In hand and in each account', 'closing-balance'),
+      tile('Principal balance', rs(sumOf(x,'bal')), 'Remaining principal (live)', 'principal-balance')) + `<p class="soft">Daily, Weekly and Monthly show loans of that collection type. Opening and closing balance are for ${day(t)}, for the whole business.</p>`;
+  },
+  'active-loans'() { const x = byType(matches(active(), U.filter[view()] || {})), [r, p] = pager(x, l => [...lrow(l), eye(l)]); return top('Active loans (live)', '<a class="btn" href="#loan-create">Create loan</a>') + tabs() + filters() + tiles(tile('Total amount', rs(sumOf(x,'amount')), `${x.length} live loan${x.length === 1 ? '' : 's'}`)) + table([...LH,'Details'], r, `No ${tab() === 'Total' ? '' : tab().toLowerCase() + ' '}loans match. Change the tab or search.`) + p; },
+  'closed-loans'() { const x = byType(matches(closedLoans(), U.filter[view()] || {})), [r, p] = pager(x, l => [...lrow(l), day(l.closed), eye(l)]); return top('Closed loans') + tabs() + filters(true) + tiles(tile('Total amount', rs(sumOf(x,'amount')), `${x.length} closed loan${x.length === 1 ? '' : 's'}`)) + table([...LH,'Closed date','Details'], r, 'No closed loans match. Change the tab or search.') + p; },
+  'settlement-loan'() { const x = byType(settled()); return top('Settlement loan', '<button class="main" data-a="fsettle" data-id="">New settlement</button>') + tabs() + tiles(tile('Loan amount', rs(sumOf(x,'amount')), `${x.length} settled loan${x.length === 1 ? '' : 's'}`), tile('Amount received', rs(sumOf(x,'got'))), tile('Amount waived', rs(sumOf(x,'waived')))) + table(['Name','Phone number','>Loan amount','>Received','>Waived','Settled date','Reason','Details'], x.map(l => [esc(l.name), esc(l.phone), rs(l.amount), rs(l.got), rs(l.waived), day(l.closed), esc(l.reason), eye(l)]), 'No settled loans yet. Use New settlement to close a loan for less than the full due.') + '<p class="soft">Sample rule: money received clears principal first, and the owner waives the rest. To be confirmed with the client.</p>'; },
+  'pending-interest'() { const x = byType(active()).filter(l => l.int || l.def); return top('Pending interest') + tabs() + tiles(tile('Total interest', rs(sumOf(x,'int'))), tile('Total loan amount', rs(sumOf(x,'amount'))), tile('Total default', rs(sumOf(x,'def'))), tile('Total to be paid', rs(sumOf(x,'int') + sumOf(x,'def')), 'Interest + default')) + table(['Name','>Interest %','>Interest amount','>Pending days','>Default amount','>Loan amount',''], x.map(l => [esc(l.name), l.rate + '%', rs(l.int), l.days, rs(l.def), rs(l.amount), `<button data-a="fdue" data-id="${esc(l.id)}">Due entry</button>`]), 'Nothing is pending for this type of loan.', ['Total','',rs(sumOf(x,'int')),'',rs(sumOf(x,'def')),rs(sumOf(x,'amount')),'']) + `<p class="soft">As on ${day(today())}. Sample rule: monthly % on the remaining principal, counted by day, with 30 days as one month. To be confirmed with the client.</p>`; },
+  'opening-balance'() { const [a] = span(tab('Daily')), o = l => bal(l.id, a, true), c = cashes(), b = banks(), t = x => x.reduce((s,l) => s + o(l), 0); return top('Opening balance') + tabs('Daily') + tiles(tile('Opening balance', rs(t([...c,...b])), tab('Daily') === 'Daily' ? "Previous day's closing balance" : 'At the start of ' + day(a)), tile('In hand', rs(t(c))), tile('In accounts', rs(t(b)))) + table(['Split up','>Amount'], [...c,...b].map(l => [lbtn(l.id), rs(o(l))]), '', ['Total', rs(t([...c,...b]))]); },
+  'closing-balance'() {
+    const [a, z] = span(tab('Daily')), c = cashes(), b = banks(), all = [...c,...b], o = l => bal(l.id, a, true), e = l => bal(l.id, z), t = (x, f) => x.reduce((s,l) => s + f(l), 0), pm = v => (v > 0 ? '+' : '') + rs(v);
+    return top('Closing balance') + tabs('Daily') + tiles(tile('Closing balance', rs(t(all,e)), 'On ' + day(z)), tile('In hand', rs(t(c,e))), tile('In accounts', rs(t(b,e)))) + table(['Split up','>Opening balance','>Operated amount','>Closing balance'], all.map(l => [lbtn(l.id), rs(o(l)), pm(e(l) - o(l)), rs(e(l))]), '', ['Total', rs(t(all,o)), pm(t(all,e) - t(all,o)), rs(t(all,e))]) + `<p class="soft">Operated amount is the money in minus money out, ${day(a)} to ${day(z)}.</p>`;
+  },
+  'principal-balance'() { const x = byType(active()), a = sumOf(x,'amount'), b = sumOf(x,'bal'); return top('Principal balance') + tabs() + tiles(tile('Principal', rs(a)), tile('Remaining principal (live)', rs(b)), tile('Paid principal', rs(a - b))) + table(['Name','>Principal','>Remaining','>Paid','Details'], x.map(l => [esc(l.name), rs(l.amount), rs(l.bal), rs(l.amount - l.bal), eye(l)]), 'No active loans of this type.', ['Total', rs(a), rs(b), rs(a - b), '']); },
+  operations() { return top('Operations (ledger)') + cards([['loan-create','Loan create','Customer details, loan details, guarantor details'],['all-loans','View all loans','List of all loans'],['due-entry','Due entry','Record a due'],['close-loan','Close loan','Close an existing loan']]); },
+  'loan-create'() {
+    return top('Loan create') + `<form data-form="loan"><div class="card"><h2>Customer details</h2><div class="row">${inp('name','Name')}${inp('phone','Phone number','tel')}</div></div><div class="card"><h2>Loan details</h2><div class="row">${sel('type','Loan type',LT.map(t => [t,t]),'Monthly')}${inp('amount','Loan amount','number')}${inp('rate','Interest % per month','number',2,'step="0.1"')}${inp('date','Loan date','date',today(),`min="${FY0}" max="${today()}"`)}${sel('acc','Pay from',cbList(),'bank1')}${inp('doc','Document charge','number',0)}<label style="flex-basis:100%;color:var(--ink)"><input type="checkbox" name="upfront" checked>Cut first month interest upfront</label></div></div><div class="card"><h2>Guarantor details</h2><div class="row">${inp('gname','Guarantor name')}${inp('gphone','Guarantor phone','tel')}${inp('grel','Relationship')}</div></div><div data-prev></div><button class="main">Create loan</button></form>`;
+  },
+  'all-loans'() { const x = [...loans(), ...F().old.map(o => ({...o, id:'old' + o.no, status:'Closed'}))].sort((a,b) => b.no - a.no), [r, p] = pager(x, l => [...lrow(l), `<span class="tag">${l.status}</span>`, eye(l)]); return top('View all loans', '<a class="btn" href="#loan-create">Create loan</a>') + table([...LH,'Status','Details'], r, 'No loans yet.') + p; },
+  'due-entry'() {
+    const x = active().find(l => l.id === U.pick);
+    return top('Due entry') + finder('Enter due') + (x ? `<form class="card" data-form="due"><h2>Entry</h2><div class="row">${inp('got','Amount received','number')}${inp('def','Default due','number',x.def)}${sel('acc','Received in',cbList(),'cash')}${inp('date','Date','date',today(),`min="${lastDate(x)}" max="${today()}"`)}</div><div data-prev></div><button class="main">Save due entry</button></form><p class="soft">The amount clears default first, then interest, then principal.</p>` : '');
+  },
+  'close-loan'() {
+    const x = active().find(l => l.id === U.pick), s = U.settle;
+    return top('Close loan') + finder(s ? 'Settle' : 'Close') + (x ? `<form class="card" data-form="shut"><div class="seg" role="group" aria-label="How to close"><button type="button" data-a="fmode" data-id="" aria-pressed="${!s}">Full amount</button><button type="button" data-a="fmode" data-id="1" aria-pressed="${s}">Settle for less</button></div><div class="row">${s ? inp('got','Agreed amount','number') : ''}${inp('def','Default due','number',x.def)}${sel('acc','Received in',cbList(),'cash')}${inp('date','Closed date','date',today(),`min="${lastDate(x)}" max="${today()}"`)}${s ? inp('reason','Reason') : ''}</div><div data-prev></div><button class="main">${s ? 'Settle loan' : 'Close loan'}</button></form>` : '');
+  },
+  reports() { return top('Reports') + cards([['loan-balance-sheet','Balance sheet (loans)','Principal balance and interest balance'],['book-of-operations','Book of operations','Every entry for a day or date range'],['monthly-report','Monthly report','One month: loans, collections, expenses'],['yearly-report','Yearly report','The same figures, month by month'],['party-ledger','Party-wise ledger book','One customer: loans, dues and balance'],['cash-book','Cash operation book','Cash in, cash out and balance'],['bank-book','Bank account operation book','The same, for each bank account'],['balance-sheet','Full balance sheet','Liabilities and assets, from the accounts']]); },
+  'loan-balance-sheet'() { const x = byType(active()); return top('Balance sheet (loans)') + tabs() + tiles(tile('Principal balance', rs(sumOf(x,'bal'))), tile('Interest balance', rs(sumOf(x,'int') + sumOf(x,'def')), 'Pending interest + default')) + table(['Name','>Principal balance','>Interest balance','Details'], x.map(l => [esc(l.name), rs(l.bal), rs(l.int + l.def), eye(l)]), 'No active loans of this type.', ['Total', rs(sumOf(x,'bal')), rs(sumOf(x,'int') + sumOf(x,'def')), '']) + '<p><a href="#balance-sheet" style="color:var(--blue)">Open the full balance sheet with liabilities and assets</a></p>'; },
+  'book-of-operations'() { return book('Book of operations', cbList().map(l => l[0])); },
+  'monthly-report'() {
+    const ms = monthsSoFar(), m = ms.includes(U.month) ? U.month : ms.at(-1), f = monthFigures(m);
+    return top('Monthly report') + `<form class="card row" data-form="month">${sel('month','Month',ms.map(x => [x, mName(x)]).reverse(),m)}<button class="main">View</button></form>` + tiles(tile('Loans given', rs(f.given)), tile('Total collected', rs(f.prin + f.int + f.def), 'Principal, interest and default'), tile('Closing balance', rs(f.close), 'Cash and all banks')) + table([mName(m),'>Amount'], [['Loans given',rs(f.given)],['Principal collected',rs(f.prin)],['Interest, including upfront',rs(f.int)],['Default',rs(f.def)],['Document charges and other income',rs(f.other)],['Expenses',rs(f.exp)]], '');
+  },
+  'yearly-report'() {
+    const x = monthsSoFar().map(m => [m, monthFigures(m)]), k = ['given','prin','int','def','other','exp'];
+    return top('Yearly report') + '<p class="soft">Financial year April 2026 to March 2027, up to this month</p>' + table(['Month','>Loans given','>Principal','>Interest','>Default','>Other income','>Expenses','>Closing balance'], x.map(([m,f]) => [mName(m), ...k.map(i => rs(f[i])), rs(f.close)]), '', ['Total', ...k.map(i => rs(x.reduce((t,r) => t + r[1][i], 0))), rs(x.at(-1)[1].close)]);
+  },
+  'party-ledger'() {
+    const all = [...loans(), ...F().old.map(o => ({...o, status:'Closed', bal:0, own:[]}))], key = l => l.name + '|' + l.phone, ps = [...new Map(all.map(l => [key(l), l.name + (l.phone ? ', ' + l.phone : '')]))].sort((a,b) => a[1].localeCompare(b[1])), cur = ps.some(p => p[0] === U.party) ? U.party : key(all[0]), mine = all.filter(l => key(l) === cur);
+    const rows = mine.filter(l => l.id).flatMap(l => { let run = L(l.id).open; return [...(run ? [[FY0, 0, [day(FY0), `Opening balance, loan ${l.no}`, '', '', '', '', '', rs(run)]]] : []), ...l.own.slice().sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => { const c = cr(v, l.id); run -= c; return [v.date, v.id, [day(v.date), esc(v.note), `<button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button>`, amt(Math.max(-c,0)), amt(Math.max(c,0)), amt(cr(v,'interest')), amt(cr(v,'default')), rs(run)]]; })]; }).sort((a,b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(r => r[2]);
+    return top('Party-wise ledger book') + `<form class="card row" data-form="party">${sel('party','Party',ps,cur)}<button class="main">View</button></form>` + table(['Loan','>Loan amount','>Interest %','Loan date','Status','>Remaining'], mine.map(l => [l.no, rs(l.amount), l.rate + '%', day(l.date), `<span class="tag">${l.status}</span>`, rs(l.bal)]), '') + table(['Date','Particulars','Voucher','>Loan given','>Principal paid','>Interest','>Default','>Loan balance'], rows, 'No entries in this financial year.');
+  },
+  'cash-book'() { return book('Cash operation book', cashes().map(l => l.id), '', 'cash'); },
+  'bank-book'() { const b = banks(), cur = b.some(l => l.id === U.acc) ? U.acc : ''; return book('Bank account operation book', cur ? [cur] : b.map(l => l.id), sel('acc','Account',[['','All bank accounts'], ...b.map(l => [l.id, l.name])],cur), 'bank'); },
+  'closing-amount'() {
+    const t = tab('Daily'), [a, z] = span(t), c = cashes(), b = banks(), all = [...c,...b], s = (x, d) => x.reduce((q,l) => q + bal(l.id, d), 0), days = [];
+    if (t !== 'Daily') for (let d = dt(z); ymd(d) >= a; d.setDate(d.getDate() - 1)) days.push(ymd(d));
+    return top('Closing amount maintenance') + tabs('Daily', LT) + tiles(tile('Cash', rs(s(c,z))), tile('Bank', rs(s(b,z)))) + table(['Type','>Closing amount'], all.map(l => [lbtn(l.id), rs(bal(l.id, z))]), '', ['Total', rs(s(all,z))]) + (days.length ? `<h2>Closing amount, day by day</h2>` + table(['Date','>Cash','>Bank','>Total'], days.map(d => [day(d), rs(s(c,d)), rs(s(b,d)), rs(s(all,d))]), '') : '');
+  },
+  'bank-accounts'() { return top('Accounts (finance bank accounts)', '<button class="main" data-a="facc" data-id="">Onboard account</button>') + '<p><span class="tag">Admin only</span></p>' + table(['Account','>Balance','Actions'], banks().map(l => [lbtn(l.id), rs(bal(l.id, FY1)), `<button data-a="facc" data-id="${esc(l.id)}">Edit</button> <button data-a="fdrop" data-id="${esc(l.id)}">Remove</button>`]), 'No bank accounts yet.'); },
+  users() { return top('Users and access') + tiles(tile('Role','Admin','All screens'), tile('Role','Employee','Screens in the table below')) + '<h2>Employee access</h2>' + table(['Feature','Status'], [['Due entry',1],['Loan create'],['Party creation'],['Loan close'],['Seize'],['Users login activity',1]].map(([f,y]) => [f, `<span class="tag">${y ? 'Included' : 'To be confirmed'}</span>`]), ''); }
+});
+Object.assign(A, {
+  fmenu() { $('#menu').setAttribute('aria-expanded', $('nav').classList.toggle('open')); }, ftab(t) { U.tab[view()] = t; U.page[view()] = 0; delete U.range[view()]; draw(); }, fpage(p) { U.page[view()] = +p; draw(); }, fclear() { U.filter[view()] = {}; U.page[view()] = 0; draw(); },
+  fpick(id) { U.pick = id; draw(); }, fdue(id) { $('#side').close(); U.pick = id; go('due-entry'); }, fshut(id) { $('#side').close(); U.pick = id; U.settle = false; go('close-loan'); },
+  fsettle() { U.pick = ''; U.settle = true; go('close-loan'); }, fmode(v) { U.settle = !!v; draw(); }, fside() { $('#side').close(); },
+  fpanel(id) {
+    const l = [...loans(), ...closedLoans()].find(x => x.id === id), on = l.status === 'Active', g = l.g;
+    const row = (a, b) => b === '' || b == null ? '' : `<dt>${a}</dt><dd>${b}</dd>`;
+    $('#side').innerHTML = `<div class="top"><h2 style="margin:0">Customer loan</h2><button data-a="fside">Close</button></div><dl>${row('Name',esc(l.name))}${row('Phone number',esc(l.phone))}${row('Loan',l.no)}${row('Loan type',l.type)}${row('Loan amount',rs(l.amount))}${row('Interest %',l.rate + '%')}${row('Loan date',day(l.date))}${row('Status',l.status)}${on ? row('Remaining principal',rs(l.bal)) + row('Pending interest',rs(l.int)) + row('Default',rs(l.def)) : row(l.status + ' date',day(l.closed))}${l.status === 'Settled' ? row('Amount received',rs(l.got)) + row('Amount waived',rs(l.waived)) + row('Reason',esc(l.reason)) : ''}${g?.name ? row('Guarantor',esc([g.name,g.rel,g.phone].filter(Boolean).join(', '))) : ''}</dl>${on ? `<div class="row"><button class="main" data-a="fdue" data-id="${esc(id)}">Due entry</button><button data-a="fshut" data-id="${esc(id)}">Close loan</button></div>` : ''}<h2 style="margin-top:20px">Entries</h2>${(l.own || []).slice().sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id).map(v => `<div class="leaf" style="padding:4px 0"><button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button><span class="soft">${day(v.date)}</span><span class="n">${rs(total(v))}</span></div>`).join('') || '<p class="soft">No entries in this financial year.</p>'}`;
+    if (!$('#side').open) $('#side').showModal(); $('#side').scrollTop = 0;
+  },
+  facc(id) { $('#dlg').innerHTML = `<form data-form="account" data-id="${esc(id)}"><h2>${id ? 'Edit account' : 'Onboard account'}</h2>${inp('name','Account name','text',id ? L(id).name : '')}<p class="bad" role="alert"></p><div class="row"><button class="main">Save account</button><button type="button" data-a="close">Close</button></div></form>`; $('#dlg').showModal(); },
+  fdrop(id) {
+    if (L(id).open || S.vouchers.some(v => v.lines.some(l => l[0] === id))) return toast(`${L(id).name} has entries, so it cannot be removed. Old reports need it.`);
+    S.ledgers = S.ledgers.filter(l => l.id !== id); if (S.loan.acc === id) S.loan.acc = 'bank1'; S.draft.lines.forEach(l => { if (l[0] === id) l[0] = ''; }); save(); draw(); toast('Account removed.');
+  }
+});
+// ---------------------------------------------------------------- cash and bank matching
+const M = () => S.match ??= {saved:{}, bankDate:{}};
+const MU = {tab:'cash', cash:{acc:'', date:'', actual:'', remarks:''}, bank:{acc:'', date:'', actual:'', remarks:''}};
+const signed = v => (v > 0 ? '+' : '') + rs(v);
+const shortBy = d => d ? `${rs(Math.abs(d))} ${d < 0 ? 'short' : 'extra'}` : 'Matched';
+// current choice for a tab, filled from the saved record of that account and date
+const matchState = k => {
+  const u = MU[k], list = k === 'cash' ? cashes() : banks();
+  if (!list.some(l => l.id === u.acc)) u.acc = list[0]?.id || '';
+  if (!u.date) u.date = today();
+  const key = `${u.acc}|${u.date}`;
+  if (u.key !== key) { const s = M().saved[key]; u.key = key; u.actual = s ? String(s.actual) : ''; u.remarks = s?.remarks || ''; }
+  return u;
+};
+const bankRows = (acc, date) => live().filter(v => v.date <= date && v.lines.some(l => l[0] === acc)).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).map(v => { const bd = M().bankDate[`${v.id}|${acc}`] || ''; return {v, net:v.lines.reduce((t,l) => l[0] === acc ? t + l[1] - l[2] : t, 0), bankDate:bd, seen:!!bd && bd <= date}; });
+const matchCalc = (kind, f) => {
+  const acc = val(f,'acc'), date = val(f,'date'), raw = val(f,'actual').trim(), actual = Math.round(Number(raw) || 0), remarks = val(f,'remarks').trim();
+  const badDay = !date || date < FY0 || date > today();
+  const book = badDay ? 0 : bal(acc, date);
+  const unseen = kind === 'bank' && !badDay ? bankRows(acc, date).filter(r => !r.seen).reduce((t,r) => t + r.net, 0) : 0;
+  const system = book - unseen, diff = raw === '' ? 0 : actual - system;
+  const err = badDay ? `Choose a date from ${day(FY0)} to ${day(today())}.` : raw === '' ? (kind === 'cash' ? 'Count the cash and enter the actual amount.' : 'Enter the balance shown on the bank statement.') : diff && !remarks ? 'Enter a remark to explain the difference.' : '';
+  const shown = raw === '' ? '—' : shortBy(diff);
+  return {err, acc, date, actual, remarks, system, diff, facts: kind === 'cash' ? [['System amount',rs(system)],['Actual cash',raw === '' ? '—' : rs(actual)],['Difference',shown]] : [['Balance in books',rs(book)],['Not yet on statement',signed(unseen)],['Bank should show',rs(system)],['Statement shows',raw === '' ? '—' : rs(actual)],['Difference',shown]]};
+};
+const matchSave = (kind, f) => {
+  const r = matchCalc(kind, f); if (r.err) return toast(r.err);
+  M().saved[`${r.acc}|${r.date}`] = {kind, acc:r.acc, date:r.date, system:r.system, actual:r.actual, remarks:r.remarks};
+  save(); draw(); toast(`${L(r.acc).name} matching saved for ${day(r.date)}. ${shortBy(r.diff)}.`);
+};
+calc.cash = f => matchCalc('cash', f); calc.bank = f => matchCalc('bank', f);
+submit.cash = f => matchSave('cash', f); submit.bank = f => matchSave('bank', f);
+V.matching = () => {
+  const k = MU.tab, u = matchState(k), list = k === 'cash' ? cashes() : banks(), range = `min="${FY0}" max="${today()}"`, done = M().saved[`${u.acc}|${u.date}`];
+  const form = `<form class="card" data-form="${k}"><div class="row">${sel('acc', k === 'cash' ? 'Cash account' : 'Bank account', list.map(l => [l.id,l.name]), u.acc)}${inp('date', k === 'cash' ? 'Date' : 'Statement date', 'date', u.date, range)}${inp('actual', k === 'cash' ? 'Actual cash counted' : 'Balance on bank statement', 'number', u.actual, 'step="1"')}${inp('remarks','Remarks','text',u.remarks)}</div><div data-prev></div><button class="main">${done ? 'Update' : 'Save'} ${k} matching</button></form>`;
+  const rows = k === 'bank' ? bankRows(u.acc, u.date) : [];
+  const entries = k === 'bank' ? `<div class="top"><h2 style="margin:0">Entries to tick against the statement</h2><button data-a="mall">Tick all</button></div><p class="soft">Tick an entry when you see it on the statement, and correct the bank date if it differs.</p>` + table(['Date','Particulars','Voucher','>Money in','>Money out','On statement','Bank date'], rows.map(({v,net,bankDate}) => [day(v.date), esc(v.note), `<button class="link" data-a="view" data-id="${v.id}">${v.type} ${v.no}</button>`, amt(Math.max(net,0)), amt(Math.max(-net,0)), `<input type="checkbox" data-tick="${v.id}" aria-label="${v.type} ${v.no} is on the statement"${bankDate ? ' checked' : ''}>`, bankDate ? `<input type="date" data-bdate="${v.id}" aria-label="Bank date of ${v.type} ${v.no}" min="${v.date}" max="${today()}" value="${bankDate}">` : '']), 'No bank entries up to this date.') : '';
+  const past = Object.values(M().saved).filter(s => s.kind === k).sort((a,b) => b.date.localeCompare(a.date));
+  return top('Cash and bank matching') + `<div class="seg" role="group" aria-label="Match">${[['cash','Cash in hand'],['bank','Bank account']].map(([id,t]) => `<button data-a="mtab" data-id="${id}" aria-pressed="${id === k}">${t}</button>`).join('')}</div>` + form + entries + '<h2>Saved checks</h2>' + table(['Date','Account','>System amount','>Actual amount','>Difference','Remarks'], past.map(s => [day(s.date), esc(L(s.acc)?.name || s.acc), rs(s.system), rs(s.actual), shortBy(s.actual - s.system), esc(s.remarks)]), 'Nothing saved yet.') + '<p class="soft">Matching only records the check. It does not change any balance; correct a mistake with a voucher.</p>';
+};
+A.mtab = id => { MU.tab = id; draw(); };
+A.mall = () => { const u = MU.bank; bankRows(u.acc, u.date).forEach(({v,bankDate}) => { if (!bankDate) M().bankDate[`${v.id}|${u.acc}`] = v.date; }); save(); draw(true); };
+addEventListener('input', e => { const f = e.target.closest('form'), k = f?.dataset.form; if ((k === 'cash' || k === 'bank') && (e.target.name === 'actual' || e.target.name === 'remarks')) MU[k][e.target.name] = e.target.value; });
+addEventListener('change', e => {
+  const t = e.target, f = t.closest('form'), k = f?.dataset.form, id = t.dataset.tick || t.dataset.bdate;
+  if ((k === 'cash' || k === 'bank') && (t.name === 'acc' || t.name === 'date')) { MU[k][t.name] = t.value; draw(); }
+  else if (id) {
+    const key = `${id}|${MU.bank.acc}`, v = S.vouchers.find(x => x.id == id), on = t.dataset.tick ? t.checked : t.value >= v.date;
+    if (on) M().bankDate[key] = t.dataset.tick ? v.date : t.value; else delete M().bankDate[key];
+    save(); draw();
+  }
+});
+// old "ledger" action also closes the customer panel
+const openLedger = A.ledger; A.ledger = id => { if ($('#side').open) $('#side').close(); openLedger(id); };
+addEventListener('hashchange', () => { $('nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false'); });
+const afterDraw = () => {
+  document.querySelectorAll('nav [data-in]').forEach(a => a.hidden = !a.dataset.in.split(' ').includes(document.querySelector('nav [aria-current]')?.dataset.sec));
+  document.querySelectorAll('main form [data-prev]').forEach(p => preview(p.closest('form')));
+};
+addEventListener('submit', e => { const k = e.target.dataset.form; if (submit[k]) { e.preventDefault(); submit[k](e.target); } });
+addEventListener('input', e => { const f = e.target.closest('form'); if (f?.querySelector('[data-prev]')) preview(f); });
+addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset.id); });
+addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.i) { S.draft.lines[d.i][d.k] = t.value; }
+  else if (t.id === 'vnote') S.draft.note = t.value; else if (t.id === 'vdate') S.draft.date = t.value;
+  else if (d.o) { S.loan[d.o] = t.type === 'checkbox' ? t.checked : t.value; $('#oprev').innerHTML = loanPreview(); $('#osave').disabled = !!loanLines().err; }
+  else if (t.id === 'q') { S.q = t.value; const p = t.selectionStart; draw(); $('#q').focus(); $('#q').setSelectionRange(p,p); }
+  if ($('#tot')) { $('#tot').innerHTML = totals(); $('#vsave').disabled = !!problem(S.draft); }
+});
+addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'ftype') { S.type = t.value; draw(); }
+  if ((t.id === 'from' || t.id === 'to')) { if (t.value >= FY0 && t.value <= FY1) { S[t.id] = t.value; if (S.from > S.to) S[t.id === 'from' ? 'to' : 'from'] = t.value; } draw(true); }
+});
+addEventListener('hashchange', () => { S.q = ''; draw(); scrollTo(0,0); });
+$('nav').addEventListener('click', e => { if (e.target.hash === '#ledgers') { S.sel = ''; if (view() === 'ledgers') draw(); } });
+document.querySelector('header').insertAdjacentHTML('beforeend','<button data-a="reset">Reset sample data</button>');
+const start = d => { S = d?.vouchers ? d : null; if (!S) { try { S = JSON.parse(localStorage.getItem(KEY)); } catch {} } if (!S?.vouchers) S = fresh(); draw(); };
+window.claude?.hot?.snapshot(() => S);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

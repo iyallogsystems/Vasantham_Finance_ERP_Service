@@ -1,0 +1,14 @@
+# Production: no defaults, so a missing setting stops the start-up.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+logging:
+  level:
+    root: INFO
+server:
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
