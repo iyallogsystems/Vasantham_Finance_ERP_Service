@@ -1,0 +1,16 @@
+# Settings shared by all profiles.
+# SPRING_PROFILES_ACTIVE chooses local or prod. With none set, local is used.
+spring:
+  application:
+    name: finance-erp-service
+  profiles:
+    default: local
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Flyway owns the tables
+    open-in-view: false
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: true
+server:
+  port: ${SERVER_PORT:8080}

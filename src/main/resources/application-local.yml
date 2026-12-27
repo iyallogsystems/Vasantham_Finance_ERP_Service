@@ -1,0 +1,12 @@
+# Local development: each developer's own database.
+spring:
+  config:
+    import: optional:file:.env[.properties]   # your own password; Git ignores .env
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finance_erp}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+logging:
+  level:
+    com.vasantham.finance: DEBUG
+    org.hibernate.SQL: DEBUG
