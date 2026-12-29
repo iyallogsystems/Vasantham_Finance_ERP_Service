@@ -1,0 +1,222 @@
+# API design: Customer and Loan
+
+## Context
+All 29 APIs below are built. Those marked **Waits** need the accounting module: until it is connected they answer 503 and save nothing.
+
+- This part covers customer and loan. Accounting belongs to another module.
+- Requirement: `docs/demo/index.html`. Schema: `database/design/02-loan-management.md`.
+- One migration was added for the interest refund on closing: `V20261230_1000__loan_closure_interest_refund.sql` (refund amount and refund voucher link on `loan_closure`).
+- What changed in this document after coding: `docs/customer-api-design-correction.md`.
+
+## Folders
+```
+finance/customer/{controller, service, repository, entity, dto, enums, validator}
+finance/loan/{controller, service, repository, entity, dto, enums, validator, strategy}
+finance/common/   shared: encryption, error format, configuration, audit log, current user
+```
+
+| Folder | Holds |
+|---|---|
+| `controller` | Receives requests and checks their fields |
+| `service` | The rules and the transactions |
+| `repository` | Database access, one per table, including search and report queries |
+| `entity` | Table classes only, one per table |
+| `dto` | Request and response data |
+| `enums` | Fixed lists such as loan status |
+| `validator` | Business checks |
+| `strategy` | Interest rule for daily, weekly and monthly loans, and how a payment is split |
+
+Loan code may use customer code, never the reverse.
+
+## Words used below
+**Ready**: works fully now. **Waits**: needs the accounting module. **Preview**: shows the calculation and saves nothing.
+
+## 1. Customer
+
+| # | API | What it does | You send | You get | State |
+|---|---|---|---|---|---|
+| C1 | `POST /api/customers` | Add a customer | name, phone, address, Aadhaar, PAN | customer with code, numbers masked | Ready |
+| C2 | `GET /api/customers` | List and search, in pages | `name`, `phone`, `page`, `size` (all optional) | list of customers | Ready |
+| C3 | `GET /api/customers/{id}` | One customer | id | customer, numbers masked | Ready |
+| C4 | `PUT /api/customers/{id}` | Edit details | same as C1 | updated customer | Ready |
+| C5 | `GET /api/customers/{id}/identity` | Full Aadhaar and PAN | id | both numbers | Ready |
+| C6 | `GET /api/customers/{id}/loans` | That customer's loans | id | list of loans | Ready (code lives in `loan/`) |
+
+Rules: name required, phone is 10 digits (families may share one), Aadhaar and PAN are optional and stored encrypted.
+
+**Fields for C1 and C4**
+
+| Field | Required | Rule |
+|---|---|---|
+| `name` | Yes | up to 100 characters |
+| `phone` | Yes | 10 digits |
+| `address` | No | up to 300 characters |
+| `aadhaarNo` | No | 12 digits |
+| `panNo` | No | capital letters, like `ABCDE1234F` |
+
+**C4:** leaving out `aadhaarNo` or `panNo` keeps the stored number. Leaving out `address` clears it, so always send the current address.
+
+**Pages (C2 and L3):** `page` starts at 0. `size` is 20 if left out, and at most 100.
+
+### Aadhaar and PAN card files (`document` table)
+The **numbers** go in the `customer` table through C1. The **card files** (scan or photo) go in `document`, one row per file. They are uploaded separately, after the customer is created.
+
+| # | API | What it does | State |
+|---|---|---|---|
+| C7 | `POST /api/customers/{id}/documents` | Upload one file with its type (form upload) | Ready once `FINANCE_DEFAULT_USER_ID` is set |
+| C8 | `GET /api/customers/{id}/documents` | List the customer's files | Ready |
+| C9 | `GET /api/customers/{id}/documents/{docId}` | Open a file | Ready |
+
+The screen can still show one form: it calls C1, then C7 for each file. A failed upload can be retried without creating the customer twice.
+
+**Form fields for C7** (both required)
+- `docType`: `AADHAAR`, `PAN`, `PHOTO` or `OTHER`. `PLEDGE` is refused, because pledge files belong to a loan.
+- `file`: JPEG, PNG or PDF, up to 5 MB.
+
+Each file must record who uploaded it. Until login is built, that is the user id in `FINANCE_DEFAULT_USER_ID`; without it C7 answers 503. Files are kept in the folder set by `DOCUMENT_STORAGE_PATH`.
+
+## 2. Loan entry and view
+
+| # | API | What it does | State |
+|---|---|---|---|
+| L1 | `POST /api/loans/preview` | Shows interest cut, amount the customer receives, document charge | Ready |
+| L2 | `POST /api/loans` | Create a loan with guarantors | Waits |
+| L3 | `GET /api/loans` | List, in pages, with filters | Ready |
+| L4 | `GET /api/loans/{id}` | Details, guarantors, remaining principal, pending interest, default | Ready |
+
+**Fields for L1 and L2** (the same request for both)
+
+| Field | Required | Rule |
+|---|---|---|
+| `customerId` | Yes | |
+| `collectionType` | Yes | `DAILY`, `WEEKLY` or `MONTHLY` |
+| `amount` | Yes | more than 0 |
+| `monthlyRate` | Yes | percent per month, at least 0.01 |
+| `loanDate` | Yes | not in the future |
+| `payFromLedgerId` | Yes | cash or bank account the money leaves |
+| `documentCharge` | No | 0 if left out |
+| `guarantors` | No | up to 10, each with `name` (required), `phone`, `relationship` |
+| `requestId` | No | see "Rules for all requests" |
+
+**Filters for L3** (all optional): `status` (`ACTIVE`, `CLOSED`, `SETTLED`), `collectionType`, `name`, `phone`, `amount`, `rate`, `loanDate`, `closedDate`, `page`, `size`.
+
+## 3. Due entry (collection)
+
+| # | API | What it does | State |
+|---|---|---|---|
+| D1 | `GET /api/loans/pending-interest` | Loans with unpaid interest or default. Optional filter: `collectionType` | Ready |
+| D2 | `POST /api/loans/{id}/receipts/preview` | Splits an amount: default, then interest, then principal | Ready |
+| D3 | `POST /api/loans/{id}/receipts` | Save the due | Waits |
+| D4 | `GET /api/loans/{id}/receipts` | Payment history | Ready |
+| D5 | `GET /api/loans/{id}/instalments` | Due schedule (daily loans) | Built, but the list is empty until the schedule rule is known |
+| D6 | `POST /api/loans/{id}/default-charges` | Add a default (penalty) amount | Ready |
+
+| API | Required fields | Optional fields |
+|---|---|---|
+| D2, D3 | `amount`, `date`, `receivedInLedgerId` | `requestId` |
+| D6 | `amount`, `date` | `reason` |
+
+A due cannot be more than the customer owes.
+
+## 4. Close and settle
+
+| # | API | What it does | State |
+|---|---|---|---|
+| S1 | `POST /api/loans/{id}/closure/preview` | Total due, the interest refund entered (input `interestRefund`, 0 if none), the net amount the customer pays after refund, and for a settlement the waived amount | Ready |
+| S2 | `POST /api/loans/{id}/close` | Close with full payment. Input includes `interestRefund` (0 if none). Posts two vouchers in one transaction: a receipt for the repayment and a payment for the refund | Waits |
+| S3 | `POST /api/loans/{id}/settle` | Accept less and waive the rest. Needs reason and approver | Waits |
+
+| API | Required fields | Optional fields |
+|---|---|---|
+| S1 | `date` | `interestRefund`, `settlementAmount` |
+| S2 | `date`, `receivedInLedgerId` | `interestRefund`, `approvedByUserId`, `requestId` |
+| S3 | `date`, `receivedInLedgerId`, `amount`, `reason`, `approvedByUserId` | `requestId` |
+
+- S1 previews a full close. Send `settlementAmount` to preview a settlement instead.
+- S2 needs `approvedByUserId` only when a pledged item is still held.
+- In S2 and S3, the approver must be an active user with the `ADMIN` role.
+- S2 saves even without accounting in one case: nothing is owed and there is no refund, so no voucher is needed.
+- A settlement clears principal first. Its amount must be less than the total due.
+
+## 5. Pledges
+
+| # | API | What it does | State |
+|---|---|---|---|
+| P1 | `POST /api/loans/{id}/pledges` | Record an item received | Ready |
+| P2 | `GET /api/loans/{id}/pledges` | Items on a loan | Ready |
+| P3 | `POST /api/loans/{id}/pledges/{pledgeId}/return` | Mark returned: date and to whom. Also works on a closed loan | Ready |
+
+| API | Required fields | Optional fields |
+|---|---|---|
+| P1 | `itemType`, `description`, `receivedDate` | `referenceNo`, `estimatedValue` |
+| P3 | `returnedDate`, `returnedTo` | |
+
+`itemType` is `GOLD`, `LAND`, `PROPERTY`, `VEHICLE`, `CHEQUE`, `PROMISSORY_NOTE` or `OTHER`.
+
+## 6. Dashboard and reports
+
+| # | API | What it does | State |
+|---|---|---|---|
+| R1 | `GET /api/loans/dashboard` | Totals: active, closed, settled, pending interest, default, remaining principal | Ready |
+| R2 | `GET /api/loans/reports/principal-balance` | Given, remaining and paid per active loan | Ready |
+| R3 | `GET /api/loans/reports/balance-sheet` | Principal and interest balance per active loan (interest includes default) | Ready |
+| R4 | `GET /api/customers/{id}/ledger` | Statement for one customer, by customer ID, across all their loans: loan summary and every payment in the financial year, with loan balance. Two customers with the same name and phone are never merged | Ready |
+
+R1, R2 and R3 take an optional `collectionType` filter. Cash and bank balances on the dashboard wait for accounting.
+
+**Later:** loan and pledge documents, monthly and yearly reports (need accounting).
+
+## Rules for all requests
+- Dates are `YYYY-MM-DD`. Amounts have at most 2 decimals. Loan entries cannot have a future date.
+- `requestId` is an optional text, up to 50 characters, that the screen creates once per save. It will stop a double click from saving twice. The check comes with the accounting voucher, so it has no effect yet.
+
+## Errors
+Every error has the same format:
+```json
+{
+  "timestamp": "2026-12-30T10:15:30+05:30",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "phone must be 10 digits"
+}
+```
+
+| Code | Meaning |
+|---|---|
+| 400 | A field is missing or wrong, or a rule is broken (for example, paying more than is owed) |
+| 404 | The customer, loan, pledge or file does not exist |
+| 409 | Not possible now: the loan is already closed, admin approval is missing, or another PC saved the same loan first. For the last one, refresh and try again |
+| 413 | The file is larger than 5 MB |
+| 503 | Accounting is not connected yet, or no user is set. Nothing was saved |
+
+## How "Waits" works
+Saving a loan or a due needs a real ledger or voucher row from accounting. Until then:
+- The save code is written. The accounting steps are small methods marked `TODO accounting`, each saying what to debit and credit. They are in `LoanService`, `LoanReceiptService` and `LoanClosureService`.
+- These APIs answer 503 and save nothing.
+- When accounting is ready, only those methods are filled in.
+
+## Questions for the client
+
+| # | Question | What the code does today |
+|---|---|---|
+| 1 | **Daily loans:** how many days, and how much per day? | No schedule is created |
+| 2 | **Weekly loans:** do they have a schedule? | No schedule is created |
+| 3 | **Daily and weekly interest:** is one month also cut upfront? | Uses the monthly rule |
+| 4 | **Loan dated the 29th to 31st:** which date in a shorter month? | The last day of that month |
+| 5 | **Settlement:** is an interest refund allowed? | No, only on a full close |
+| 6 | **Refund on closing:** is there a limit? | At most the interest paid for the current month |
+| 7 | **Default:** entered by hand, or calculated for a missed due? | Entered by hand (D6) |
+
+**Interest rule (confirmed):** calendar month, same date to same date, whatever the month length. Interest is paid in advance on the loan's monthly date (loan on 5 Jan: next interest for 5 Feb to 5 Mar is paid on 5 Feb). On closing, staff enter an interest refund (0 if none), which the close screen must show.
+
+## Still open
+- **Login is not built.** Anyone on the network can call these APIs, including C5, which shows full Aadhaar and PAN numbers. Until login exists, "created by" and "uploaded by" use `FINANCE_DEFAULT_USER_ID`.
+- The `loan_interest_accrual` table was designed for 30-day months and needs review. The services do not use it.
+- `spring-boot-starter-aspectj` and the activity log settings are not used by any code.
+
+## Running the tests
+```
+.\gradlew.bat test
+```
+- Needs PostgreSQL, `SPRING_DATASOURCE_PASSWORD` and `FINANCE_CRYPTO_KEY`. It also runs any new migrations on that database.
+- The API tests write data, so they are skipped unless `FINANCE_TEST_DATABASE=disposable` is set. **Set it only when connected to an empty throwaway database, never the real one.**

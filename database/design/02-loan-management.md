@@ -130,21 +130,34 @@ erDiagram
 
 - Interest is always cut upfront when a loan is given. No loan is paid out in full.
 - Files are kept in file storage, not in the database. `DOCUMENT` holds only their location.
-- Aadhaar and PAN numbers are encrypted by the service. Screens show only the last four characters.
-- Documents are opened only by users with permission, and each view is recorded in `AUDIT_LOG`.
+- Aadhaar and PAN numbers are stored in full, encrypted by the service. Both are kept: the encrypted full number and the last four.
+- Screens show the full Aadhaar and PAN numbers to admin and staff. Views of these numbers are not recorded in `AUDIT_LOG`.
+- Documents are opened only by users with permission. Document views are not recorded in `AUDIT_LOG`.
 - A loan cannot be closed or settled while a pledged item is still `HELD`, unless an admin approves.
 - Daily loans have a due schedule in `LOAN_INSTALMENT`.
 - Monthly loans have no schedule. Interest is collected, and principal stays unchanged until the customer repays it.
 - A due payment clears default first, then interest, then principal.
 - A settlement clears principal first, and the rest is waived.
-- Interest is the monthly rate on the remaining principal, counted by day, with 30 days as one month.
+- Interest is the monthly rate on the remaining principal, for each calendar month from the same date to the same date. Month length (28 to 31 days) does not change the amount. Interest is paid in advance on the loan's monthly date, not at the start of the month. Example: a loan given on 5 Jan has its first month's interest cut upfront on 5 Jan (covering 5 Jan to 5 Feb). On 5 Feb, interest for 5 Feb to 5 Mar is paid in advance, and so on.
+- On closing, an interest refund may be given (entered by staff, 0 if none). It is recorded as a separate payment voucher; the repayment is a separate receipt voucher.
 - A back-dated receipt means interest accruals must be recalculated from that date.
 - Pending interest and default calculations ignore receipts whose voucher is cancelled.
+
+## Audit log and user activity log
+
+- `AUDIT_LOG` keeps only critical events:
+  - Loan created or status changed
+  - Receipt recorded or voucher cancelled
+  - Loan closed or settled, including the approver
+  - Pledged item returned or seized
+  - Customer name, phone or address changed
+  - User and role changes
+- Everything else goes to the separate user activity log. This includes screen and document views, and the Aadhaar and PAN views.
+- Login attempts are kept in `LOGIN_ACTIVITY`.
 
 ## To confirm with the client
 
 - Which pledge items are accepted?
-- May Aadhaar numbers be stored in full? If not, keep only the last four digits and a masked copy.
 - Do weekly loans have a due schedule like daily loans?
 - Is there a penalty for a missed daily due?
 - The interest formula and the settlement order are sample rules in the demo.
