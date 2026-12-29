@@ -2,6 +2,18 @@
 
 Shared notes for developers and for Claude Code. Keep them up to date as decisions change.
 
+## Product
+
+- Finance ERP is a general product that other businesses can use too. Vasantham is the first customer.
+- Core code (customers, accounting, loans, users, activity log) must not hard-code Vasantham rules. Put business-specific values in configuration or in seed data.
+- Vasantham's specific loan rules, such as interest and settlement order, are kept in configuration until the client confirms them.
+
+## Folder structure
+
+- Each feature has its own package: `customer/` and `loan/`. `common/` holds shared code only.
+- Inside each feature, put classes in subfolders by role: `controller/`, `service/`, `repository/` (one per table), `entity/` (table classes only, one per table), `dto/`, `enums/`, `validator/`. `loan/` also has `strategy/` for interest and payment rules.
+- `loan/` may import from `customer/`. `customer/` must never import from `loan/`.
+
 ## Stack
 
 - Spring Boot 4.2.1, Java 25, Gradle (wrapper included)
@@ -40,7 +52,11 @@ Profiles are `local` (the default) and `prod`, chosen with `SPRING_PROFILES_ACTI
 
 - All three modules (accounting, users and security, loan management) have migration scripts.
 - No seed data for roles, permissions or a first user.
-- No Java services or APIs yet, only the application class and a context test.
+- Customer and loan APIs are built (design: `docs/customer-api-design.md`). No accounting services and no login yet.
+- Accounting is a `TODO` in small methods inside `LoanService`, `LoanReceiptService` and `LoanClosureService`. Until they are filled in, those saves answer 503 and store nothing.
+- Every change to a loan must start with `LoanRepository.findForChange`. It raises the loan's version, so two PCs cannot save the same loan at once.
+- The login placeholder is `common/security/CurrentUser`.
+- `ApiIntegrationTest` writes data. It runs only with `FINANCE_TEST_DATABASE=disposable`, against a throwaway database.
 - Loan status and `loan_closure` must be saved in one transaction.
 
 ## Accounting service rules
@@ -63,7 +79,8 @@ The database does **not** update the balance tables. The service must, in the sa
 - Daily loans have dues (`LOAN_INSTALMENT`). Monthly loans do not: interest is collected, and principal changes only when repaid.
 - A due payment clears default, then interest, then principal.
 - A settlement clears principal first, and the rest is waived.
-- Demo interest rule: monthly rate on remaining principal, counted by day, 30 days as one month. Interest is always cut upfront, so there is no upfront flag on `LOAN`. For monthly loans it covers the first month.
+- Interest rule (confirmed by the client): one month is a calendar month, same date to same date, whatever its length (28 to 31 days). Monthly rate on remaining principal. Interest is paid in advance on the loan's monthly date (loan on 5 Jan: first month cut upfront on 5 Jan; interest for 5 Feb to 5 Mar paid on 5 Feb). Interest is always cut upfront, so there is no upfront flag on `LOAN`. For monthly loans it covers the first month.
+- Closing a loan: staff enter an interest refund (0 if none). Close posts two vouchers in one transaction: a receipt for the repayment, and a payment for the refund. The refund cannot exceed the interest paid for the current month (to confirm).
 - The loan screen shows the voucher lines as a read-only preview. Staff never enter debit or credit.
 
 ## Matching

@@ -12,5 +12,36 @@ spring:
   flyway:
     locations: classpath:db/migration
     clean-disabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 10   # enough for the server PC and three LAN PCs
+      minimum-idle: 2
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+  servlet:
+    multipart:
+      max-file-size: 5MB      # one card file
+      max-request-size: 6MB
 server:
+  address: ${SERVER_ADDRESS:0.0.0.0}   # 0.0.0.0 = reachable from other PCs on the LAN
   port: ${SERVER_PORT:8080}
+  compression:
+    enabled: true
+finance:
+  time-zone: Asia/Kolkata    # decides what "today" is
+  crypto:
+    key: ${FINANCE_CRYPTO_KEY}   # base64 of 32 random bytes; set per environment, never commit
+  documents:
+    storage-path: ${DOCUMENT_STORAGE_PATH:}
+  security:
+    # app_user id recorded as "created by" until login is built. Empty = actions that need a user are refused.
+    default-user-id: ${FINANCE_DEFAULT_USER_ID:}
+  loan:
+    branch-code: MAIN
+    financial-year-start-month: 4
+    # Vasantham's rules, to be confirmed with the client. Change here, not in code.
+    due-order: DEFAULT, INTEREST, PRINCIPAL
+    settlement-order: PRINCIPAL, INTEREST, DEFAULT

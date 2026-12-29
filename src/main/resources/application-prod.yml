@@ -7,8 +7,16 @@ spring:
 logging:
   level:
     root: INFO
+  file:
+    name: ${LOG_FILE:logs/finance-erp.log}
 server:
   shutdown: graceful
   error:
     include-message: never
     include-stacktrace: never
+finance:
+  documents:
+    storage-path: ${DOCUMENT_STORAGE_PATH}
+  cors:
+    # Address of the UI as the LAN PCs open it, for example http://192.168.1.10:[*]
+    allowed-origins: ${FINANCE_CORS_ALLOWED_ORIGINS}
