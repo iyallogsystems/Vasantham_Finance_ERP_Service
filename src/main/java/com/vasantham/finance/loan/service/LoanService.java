@@ -1,8 +1,19 @@
 package com.vasantham.finance.loan.service;
 
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.vasantham.finance.common.audit.AuditLog;
 import com.vasantham.finance.common.dto.PageResponse;
-import com.vasantham.finance.common.error.BusinessException;
+import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.common.security.CurrentUser;
 import com.vasantham.finance.customer.entity.Customer;
 import com.vasantham.finance.customer.service.CustomerService;
@@ -22,16 +33,6 @@ import com.vasantham.finance.loan.repository.LoanGuarantorRepository;
 import com.vasantham.finance.loan.repository.LoanRepository;
 import com.vasantham.finance.loan.strategy.LoanRuleProperties;
 import com.vasantham.finance.loan.validator.LoanValidator;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 
 /** Giving a loan, and finding loans. */
 @Service
@@ -43,6 +44,7 @@ public class LoanService {
     private final LoanClosureRepository closures;
     private final CustomerService customers;
     private final LoanBalanceService balances;
+    private final LoanVoucherService vouchers;
     private final LoanValidator validator;
     private final LoanRuleProperties rules;
     private final CurrentUser currentUser;
@@ -50,13 +52,15 @@ public class LoanService {
     private final Clock clock;
 
     public LoanService(LoanRepository loans, LoanGuarantorRepository guarantors, LoanClosureRepository closures,
-                       CustomerService customers, LoanBalanceService balances, LoanValidator validator,
-                       LoanRuleProperties rules, CurrentUser currentUser, AuditLog auditLog, Clock clock) {
+                       CustomerService customers, LoanBalanceService balances, LoanVoucherService vouchers,
+                       LoanValidator validator, LoanRuleProperties rules, CurrentUser currentUser, AuditLog auditLog,
+                       Clock clock) {
         this.loans = loans;
         this.guarantors = guarantors;
         this.closures = closures;
         this.customers = customers;
         this.balances = balances;
+        this.vouchers = vouchers;
         this.validator = validator;
         this.rules = rules;
         this.currentUser = currentUser;
@@ -78,21 +82,23 @@ public class LoanService {
     public LoanCreated create(LoanRequest request) {
         LoanPreview figures = preview(request);
         Customer customer = customers.find(request.customerId());
-        requireFunds(request.payFromLedgerId(), figures.customerReceives());
 
         Long userId = currentUser.requireId();
         Long branchId = loans.findBranchId(rules.branchCode()).orElseThrow(
                 () -> BusinessException.unavailable("Branch " + rules.branchCode() + " is not set up"));
         int loanNo = loans.nextLoanNo();
-        Long ledgerId = createLoanLedger(customer.getName() + ", loan " + loanNo, branchId);
+        Long ledgerId = vouchers.createLedger(customer.getName(), loanNo, branchId);
         Loan loan = loans.saveAndFlush(new Loan(loanNo, customer.getId(), branchId, ledgerId,
                 request.collectionType(), request.amount(), request.monthlyRate(), figures.documentCharge(),
                 request.loanDate(), userId));
         saveGuarantors(loan.getId(), request.guarantors());
 
-        Long paymentVoucherId = postPaymentVoucher(loan, request, figures);
+        Long paymentVoucherId = vouchers.postLoanGiven(loan, request.payFromLedgerId(), figures,
+                request.requestId());
         Long chargeVoucherId = figures.documentCharge().signum() > 0
-                ? postDocumentChargeVoucher(loan, request) : null;
+                ? vouchers.postDocumentCharge(loan, request.payFromLedgerId(), figures.documentCharge(),
+                        request.requestId())
+                : null;
         auditLog.record("loan", loan.getId(), "CREATED", null,
                 Map.of("loanNo", loanNo, "customerId", customer.getId(), "amount", request.amount()));
         return new LoanCreated(loan.getId(), loanNo, paymentVoucherId, chargeVoucherId);
@@ -119,46 +125,15 @@ public class LoanService {
         if (loan.isActive()) {
             LoanPosition p = balances.positions(List.of(loan), LocalDate.now(clock)).get(loanId);
             return new LoanDetail(summary(loan, customer, null), loan.getDocumentCharge(), p.principal(),
-                    p.interest(), p.defaultAmount(), p.nextInterestDate(), people, null);
+                    p.interest(), p.defaultAmount(), null, p.nextInterestDate(), people, null);
         }
         LoanDetail.Closure closure = closures.findById(loanId)
                 .map(c -> new LoanDetail.Closure(c.getClosedDate(), c.getTotalDue(), c.getAmountReceived(),
                         c.getAmountWaived(), c.getInterestRefund(), c.getReason()))
                 .orElseThrow(() -> new IllegalStateException("Loan " + loanId + " has no closure record"));
         return new LoanDetail(summary(loan, customer, closure.closedDate()), loan.getDocumentCharge(),
-                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, people, closure);
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, people, closure);
     }
-
-    // ----- Accounting: to do when the accounting module is ready. Run inside this transaction. -----
-
-    void requireFunds(Long payFromLedgerId, BigDecimal amount) {
-        // TODO accounting: reject with a clear message if this cash or bank ledger holds less than the amount.
-        throw BusinessException.unavailable("Accounting is not available yet, so nothing was saved");
-    }
-
-    Long createLoanLedger(String ledgerName, Long branchId) {
-        // TODO accounting: create a ledger in group "Loans & Advances (Asset)" and return its id.
-        throw BusinessException.unavailable("Accounting is not available yet, so nothing was saved");
-    }
-
-    Long postPaymentVoucher(Loan loan, LoanRequest request, LoanPreview figures) {
-        // TODO accounting: PAYMENT voucher, source LOAN_SCREEN, with loan id, loan date and created by.
-        //   Debit   loan ledger        loan amount
-        //   Credit  pay-from ledger    customer receives
-        //   Credit  INTEREST ledger    interest cut upfront
-        // Use request.requestId() as the voucher request id, so a double click cannot post twice.
-        throw BusinessException.unavailable("Accounting is not available yet, so nothing was saved");
-    }
-
-    Long postDocumentChargeVoucher(Loan loan, LoanRequest request) {
-        // TODO accounting: RECEIPT voucher.
-        //   Debit   pay-from ledger    document charge
-        //   Credit  DOCCHARGE ledger   document charge
-        // Request ids are unique, so use requestId + "-doc" here.
-        throw BusinessException.unavailable("Accounting is not available yet, so nothing was saved");
-    }
-
-    // -----------------------------------------------------------------------------------------------
 
     private void saveGuarantors(Long loanId, List<GuarantorRequest> requests) {
         if (requests != null) {

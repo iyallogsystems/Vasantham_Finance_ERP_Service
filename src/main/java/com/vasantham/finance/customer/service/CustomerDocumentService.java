@@ -1,21 +1,22 @@
 package com.vasantham.finance.customer.service;
 
-import com.vasantham.finance.common.error.NotFoundException;
-import com.vasantham.finance.common.security.CurrentUser;
-import com.vasantham.finance.customer.entity.Document;
-import com.vasantham.finance.customer.enums.DocumentType;
-import com.vasantham.finance.customer.enums.FileKind;
-import com.vasantham.finance.customer.dto.DocumentFile;
-import com.vasantham.finance.customer.dto.DocumentResponse;
-import com.vasantham.finance.customer.repository.DocumentRepository;
-import com.vasantham.finance.customer.validator.CustomerDocumentValidator;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.util.List;
+import com.vasantham.finance.common.error.Exception.NotFoundException;
+import com.vasantham.finance.common.security.CurrentUser;
+import com.vasantham.finance.customer.dto.DocumentFile;
+import com.vasantham.finance.customer.dto.DocumentResponse;
+import com.vasantham.finance.customer.entity.Document;
+import com.vasantham.finance.customer.enums.DocumentType;
+import com.vasantham.finance.customer.enums.FileKind;
+import com.vasantham.finance.customer.repository.DocumentRepository;
+import com.vasantham.finance.customer.validator.CustomerDocumentValidator;
 
 @Service
 public class CustomerDocumentService {

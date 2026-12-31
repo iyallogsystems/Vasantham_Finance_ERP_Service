@@ -3,8 +3,6 @@ package com.vasantham.finance.loan.service;
 import com.jayway.jsonpath.JsonPath;
 import com.vasantham.finance.common.security.CurrentUser;
 import com.vasantham.finance.loan.dto.DefaultChargeRequest;
-import com.vasantham.finance.loan.dto.PaymentSplit;
-import com.vasantham.finance.loan.entity.Loan;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -15,7 +13,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -24,16 +21,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -43,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Runs every API against a real database, with each accounting TODO replaced by a stand-in that writes a real voucher.
+ * Runs every API against a real database, with the real accounting module.
  * It WRITES DATA: run it only against a throwaway database, with FINANCE_TEST_DATABASE=disposable.
  */
 @SpringBootTest(properties = "finance.documents.storage-path=build/test-documents")
@@ -51,57 +48,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "FINANCE_TEST_DATABASE", matches = "disposable")
 class ApiIntegrationTest {
 
+    private static final String ALREADY_SAVED = "This entry was already saved. Refresh to see it";
+
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transaction;
-    @MockitoSpyBean LoanService loanService;
-    @MockitoSpyBean LoanReceiptService receiptService;
-    @MockitoSpyBean LoanClosureService closureService;
+    @Autowired LoanReceiptService receiptService;
     @MockitoSpyBean CurrentUser currentUser;
 
-    private final AtomicInteger voucherNo = new AtomicInteger((int) (System.currentTimeMillis() % 1_000_000));
     private final LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
     private long admin;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         admin = id("INSERT INTO app_user (branch_id, username, password_hash) "
                 + "VALUES (1, 'test' || nextval('customer_code_seq'), 'x') RETURNING id");
         jdbc.update("INSERT INTO role (name) VALUES ('ADMIN') ON CONFLICT DO NOTHING");
         jdbc.update("INSERT INTO user_role (user_id, role_id) SELECT ?, id FROM role WHERE name = 'ADMIN'", admin);
         doReturn(Optional.of(admin)).when(currentUser).id();
         doReturn(admin).when(currentUser).requireId();
-    }
-
-    /** Stands in for the accounting module. */
-    private void connectAccounting() {
-        LoanService loans = AopTestUtils.getUltimateTargetObject(loanService);
-        LoanReceiptService receipts = AopTestUtils.getUltimateTargetObject(receiptService);
-        LoanClosureService closures = AopTestUtils.getUltimateTargetObject(closureService);
-
-        doNothing().when(loans).requireFunds(any(), any());
-        doAnswer(call -> id("INSERT INTO ledger (group_id, code, name) "
-                + "SELECT id, 'L' || nextval('customer_code_seq'), ? FROM account_group "
-                + "WHERE name = 'Loans & Advances (Asset)' RETURNING id", call.<String>getArgument(0)))
-                .when(loans).createLoanLedger(any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "PAYMENT", null, cash(), new BigDecimal("98000")))
-                .when(loans).postPaymentVoucher(any(), any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "RECEIPT", cash(), ledger("DOCCHARGE"), new BigDecimal("100")))
-                .when(loans).postDocumentChargeVoucher(any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "RECEIPT", cash(), ledger("INTEREST"),
-                call.<PaymentSplit>getArgument(2).total())).when(receipts).postReceiptVoucher(any(), any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "RECEIPT", cash(), ledger("INTEREST"),
-                call.<PaymentSplit>getArgument(3).total()))
-                .when(closures).postReceiptVoucher(any(), any(), any(), any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "PAYMENT", ledger("INTEREST"), cash(), call.getArgument(3)))
-                .when(closures).postRefundVoucher(any(), any(), any(), any(), any());
-        doAnswer(call -> voucher(call.getArgument(0), "JOURNAL", ledger("WAIVER"), ledger("INTEREST"),
-                call.getArgument(2))).when(closures).postWaiverVoucher(any(), any(), any(), any());
+        addCash(1_000_000);
     }
 
     @Test
     void customerApis() throws Exception {
-        String phone = "9" + String.format("%09d", voucherNo.get());
+        String phone = "9" + String.format("%09d", System.nanoTime() % 1_000_000_000);
         long customer = createCustomer("Ravi Kumar", phone);
 
         call(get("/api/customers/" + customer)).andExpect(status().isOk())
@@ -144,10 +115,12 @@ class ApiIntegrationTest {
         send(post("/api/loans/preview"), request).andExpect(jsonPath("$.interestCutUpfront").value(2000.0))
                 .andExpect(jsonPath("$.customerReceives").value(98000.0));
 
-        send(post("/api/loans"), request).andExpect(status().isServiceUnavailable());
-        connectAccounting();
         long loan = createLoan(request);
         String base = "/api/loans/" + loan;
+        assertEquals(List.of("PAYMENT CASH -98000.00, INTEREST -2000.00, LOAN 100000.00",
+                "RECEIPT CASH 100.00, DOCCHARGE -100.00"), vouchersOf(loan));
+        assertEquals(2, count("SELECT count(*) FROM voucher WHERE source = 'LOAN_SCREEN' AND created_by = " + admin
+                + " AND voucher_date = '" + loanDate + "' AND loan_id = " + loan));
 
         call(get(base)).andExpect(jsonPath("$.pendingInterest").value(4000.0))
                 .andExpect(jsonPath("$.guarantors.length()").value(1));
@@ -155,9 +128,9 @@ class ApiIntegrationTest {
                 + loanDate)).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].customerName").value("Meena"));
         call(get("/api/loans/pending-interest")).andExpect(status().isOk());
 
-        String due = "{\"amount\":5000,\"date\":\"" + today + "\",\"receivedInLedgerId\":1}";
+        String due = "{\"amount\":5000,\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash() + "}";
         send(post(base + "/receipts/preview"), due).andExpect(jsonPath("$.interestCleared").value(4000.0))
-                .andExpect(jsonPath("$.principalCleared").value(1000.0));
+                .andExpect(jsonPath("$.interestInAdvance").value(1000.0));
         send(post(base + "/receipts"), due).andExpect(status().isCreated());
         call(get(base + "/receipts")).andExpect(jsonPath("$.length()").value(1));
         call(get(base + "/instalments")).andExpect(jsonPath("$.length()").value(0));
@@ -174,14 +147,22 @@ class ApiIntegrationTest {
         call(get(base + "/pledges")).andExpect(jsonPath("$[0].status").value("HELD"));
 
         send(post(base + "/closure/preview"), "{\"date\":\"" + today + "\",\"interestRefund\":500}")
-                .andExpect(jsonPath("$.totalDue").value(99500.0)).andExpect(jsonPath("$.netToPay").value(99000.0));
-        String close = "{\"date\":\"" + today + "\",\"receivedInLedgerId\":1,\"interestRefund\":500}";
+                .andExpect(jsonPath("$.totalDue").value(100500.0)).andExpect(jsonPath("$.netToPay").value(100000.0));
+        String close = "{\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash() + ",\"interestRefund\":500}";
         send(post(base + "/close"), close.replace(":500}", ":999999}")).andExpect(status().isBadRequest());
         send(post(base + "/close"), close).andExpect(status().isConflict());
         send(post(base + "/pledges/" + pledge + "/return"),
-                "{\"returnedDate\":\"" + today + "\",\"returnedTo\":\"Meena\"}").andExpect(status().isOk());
-        send(post(base + "/close"), close).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+                "{\"returnedDate\":\"" + today + "\",\"returnedTo\":\"Meena\"}").andExpect(status().isConflict());   // still active, no approval
+        String closeAndReturn = close.replace(":500}", ":500,\"returnedPledgeIds\":[" + pledge
+                + "],\"returnedTo\":\"Meena\"}");
+        send(post(base + "/close"), closeAndReturn).andExpect(status().isOk())
+               .andExpect(jsonPath("$.status").value("CLOSED"));
+        call(get(base + "/pledges")).andExpect(jsonPath("$[0].status").value("RETURNED"));
         send(post(base + "/close"), close).andExpect(status().isConflict());
+        assertEquals(List.of("RECEIPT CASH 5000.00, INTEREST -5000.00",
+                "RECEIPT CASH 100500.00, DEFAULT -500.00, LOAN -100000.00",
+                "PAYMENT CASH -500.00, INTEREST 500.00"), vouchersOf(loan).subList(2, 5));
+        assertBooksMatch(loan, 0);
 
         call(get(base)).andExpect(jsonPath("$.closure.interestRefund").value(500.0))
                 .andExpect(jsonPath("$.remainingPrincipal").value(0));
@@ -195,15 +176,17 @@ class ApiIntegrationTest {
     @Test
     void settlementAndReports() throws Exception {
         long customer = createCustomer("Selvi", "9876511111");
-        connectAccounting();
         long loan = createLoan(loanJson(customer, "DAILY", today.minusDays(10)));
-        String settle = "{\"date\":\"" + today + "\",\"receivedInLedgerId\":1,\"amount\":90000,"
+        String settle = "{\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash() + ",\"amount\":90000,"
                 + "\"reason\":\"Hardship\",\"approvedByUserId\":" + admin + "}";
 
         send(post("/api/loans/" + loan + "/settle"), settle.replace("\"approvedByUserId\":" + admin,
                 "\"approvedByUserId\":999999")).andExpect(status().isConflict());
         send(post("/api/loans/" + loan + "/settle"), settle).andExpect(status().isOk())
                 .andExpect(jsonPath("$.amountWaived").value(10000.0));
+        assertEquals(List.of("RECEIPT CASH 90000.00, LOAN -90000.00", "JOURNAL LOAN -10000.00, WAIVER 10000.00"),
+                vouchersOf(loan).subList(2, 4));
+        assertBooksMatch(loan, 0);
 
         call(get("/api/loans/dashboard")).andExpect(status().isOk()).andExpect(jsonPath("$.settled.count").exists());
         call(get("/api/loans/dashboard?collectionType=DAILY")).andExpect(status().isOk());
@@ -218,7 +201,6 @@ class ApiIntegrationTest {
     /** Two PCs open the same loan. The first to finish wins; the other is told to refresh. */
     @Test
     void secondSaveOnTheSameLoanIsRejected() throws Exception {
-        connectAccounting();
         long loan = createLoan(loanJson(createCustomer("Anbu", "9876522222"), "MONTHLY", today.minusDays(5)));
         DefaultChargeRequest charge = new DefaultChargeRequest(new BigDecimal("50"), today, null);
 
@@ -230,9 +212,119 @@ class ApiIntegrationTest {
         assertEquals(1, count("SELECT count(*) FROM loan_default_charge WHERE loan_id = " + loan));
     }
 
+    @Test
+    void partRepaymentWithRefund() throws Exception {
+        long loan = createLoan(loanJson(createCustomer("Devi", "9876533333"), "MONTHLY", today.minusDays(5)));
+        String repay = "{\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash()
+                + ",\"principal\":40000,\"interestRefund\":300,\"requestId\":\"" + UUID.randomUUID() + "\"}";
+
+        send(post("/api/loans/" + loan + "/repayments"), repay).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.refundVoucherId").isNumber());
+        send(post("/api/loans/" + loan + "/repayments"), repay).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ALREADY_SAVED));
+
+        assertEquals(List.of("RECEIPT CASH 40000.00, LOAN -40000.00", "PAYMENT CASH -300.00, INTEREST 300.00"),
+                vouchersOf(loan).subList(2, 4));
+        assertBooksMatch(loan, 60000);
+        call(get("/api/loans/" + loan)).andExpect(jsonPath("$.remainingPrincipal").value(60000.0));
+    }
+
+    /** The second click must not save, and must say so even when the amount no longer fits. */
+    @Test
+    void doubleClickSavesOnce() throws Exception {
+        long customer = createCustomer("Banu", "9876544444");
+        String request = withRequestId(loanJson(customer, "MONTHLY", today.minusMonths(1).minusDays(3)));
+        long loan = createLoan(request);
+        send(post("/api/loans"), request).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ALREADY_SAVED));
+        assertEquals(1, count("SELECT count(*) FROM loan WHERE customer_id = " + customer));
+
+        String due = withRequestId("{\"amount\":4000,\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash() + "}");
+        send(post("/api/loans/" + loan + "/receipts"), due).andExpect(status().isCreated());
+        send(post("/api/loans/" + loan + "/receipts"), due).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ALREADY_SAVED));
+        assertEquals(1, count("SELECT count(*) FROM loan_receipt WHERE loan_id = " + loan));
+
+        String together = withRequestId(loanJson(customer, "MONTHLY", today));
+        List<CompletableFuture<Integer>> clicks = IntStream.range(0, 4)
+                .mapToObj(i -> CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return send(post("/api/loans"), together).andReturn().getResponse().getStatus();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                })).toList();
+        List<Integer> results = clicks.stream().map(CompletableFuture::join).sorted().toList();
+        assertEquals(List.of(201, 409, 409, 409), results);
+        assertEquals(2, count("SELECT count(*) FROM loan WHERE customer_id = " + customer));
+    }
+
+    /** Accounting refuses, so neither the loan nor its ledger is left behind. */
+    @Test
+    void refusedVoucherSavesNothing() throws Exception {
+        long customer = createCustomer("Gopal", "9876555555");
+        String request = loanJson(customer, "MONTHLY", today);
+        long ledgersBefore = count("SELECT count(*) FROM ledger");
+        String cash = "\"payFromLedgerId\":" + cash();
+
+        send(post("/api/loans"), request.replace("\"amount\":100000", "\"amount\":900000000"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(startsWith("Cash has only")));
+        send(post("/api/loans"), request.replace(cash, "\"payFromLedgerId\":" + ledger("CAPITAL")))
+                .andExpect(status().isBadRequest());
+        send(post("/api/loans"), request.replace(cash, "\"payFromLedgerId\":99999999"))
+                .andExpect(status().isBadRequest());
+        assertEquals(0, count("SELECT count(*) FROM loan WHERE customer_id = " + customer));
+        assertEquals(ledgersBefore, count("SELECT count(*) FROM ledger"));
+
+        long loan = createLoan(request);
+        send(post("/api/loans/" + loan + "/receipts"), "{\"amount\":500,\"date\":\"" + today
+                + "\",\"receivedInLedgerId\":" + ledger("INTEREST") + "}").andExpect(status().isBadRequest());
+        assertEquals(0, count("SELECT count(*) FROM loan_receipt WHERE loan_id = " + loan));
+        long voucher = count("SELECT min(id) FROM voucher WHERE loan_id = " + loan);
+        send(post("/api/accounting/vouchers/" + voucher + "/cancel"), "{\"reason\":\"Test\"}")
+                .andExpect(status().isConflict());
+    }
+
+    private static String withRequestId(String json) {
+        return "{\"requestId\":\"" + UUID.randomUUID() + "\"," + json.substring(1);
+    }
+
+    /** The loan's posted vouchers in order. Lines are by ledger code, debit positive; the loan's own ledger is LOAN. */
+    private List<String> vouchersOf(long loan) {
+        return jdbc.queryForList("""
+                SELECT v.type || ' ' || string_agg(x.code || ' ' || (vl.debit - vl.credit), ', ' ORDER BY x.code)
+                  FROM voucher v
+                  JOIN voucher_line vl ON vl.voucher_id = v.id
+                  JOIN loan ln ON ln.id = v.loan_id
+                  CROSS JOIN LATERAL (SELECT CASE WHEN l.id = ln.ledger_id THEN 'LOAN' ELSE l.code END AS code
+                                        FROM ledger l WHERE l.id = vl.ledger_id) x
+                 WHERE v.loan_id = ? AND v.status = 'POSTED'
+                 GROUP BY v.id, v.type ORDER BY v.id""", String.class, loan);
+    }
+
+    /** The loan ledger holds the outstanding principal, and every stored balance equals its voucher lines. */
+    private void assertBooksMatch(long loan, int principal) {
+        assertEquals(0, new BigDecimal(principal).compareTo(jdbc.queryForObject("SELECT b.balance FROM ledger_balance b "
+                + "JOIN loan l ON l.ledger_id = b.ledger_id WHERE l.id = ?", BigDecimal.class, loan)));
+        assertEquals(0, count("""
+                SELECT count(*) FROM ledger_balance b
+                 WHERE b.balance <> (SELECT COALESCE(SUM(vl.debit - vl.credit), 0) FROM voucher_line vl
+                                       JOIN voucher v ON v.id = vl.voucher_id
+                                      WHERE v.status = 'POSTED' AND vl.ledger_id = b.ledger_id)
+                    OR b.balance <> (SELECT COALESCE(SUM(d.debit - d.credit), 0) FROM ledger_daily_balance d
+                                      WHERE d.ledger_id = b.ledger_id)"""));
+    }
+
+    private void addCash(int amount) throws Exception {
+        send(post("/api/accounting/vouchers"), "{\"type\":\"OPENING\",\"voucherDate\":\"" + today
+                + "\",\"lines\":[{\"ledgerId\":" + cash() + ",\"debit\":" + amount + "},{\"ledgerId\":"
+                + ledger("CAPITAL") + ",\"credit\":" + amount + "}]}").andExpect(status().isCreated());
+    }
+
     private String loanJson(long customer, String type, LocalDate date) {
         return "{\"customerId\":" + customer + ",\"collectionType\":\"" + type + "\",\"amount\":100000,"
-                + "\"monthlyRate\":2,\"loanDate\":\"" + date + "\",\"documentCharge\":100,\"payFromLedgerId\":1,"
+                + "\"monthlyRate\":2,\"loanDate\":\"" + date + "\",\"documentCharge\":100,\"payFromLedgerId\":" + cash() + ","
                 + "\"guarantors\":[{\"name\":\"Kumar\",\"phone\":\"9000000000\"}]}";
     }
 
@@ -256,19 +348,6 @@ class ApiIntegrationTest {
 
     private ResultActions send(MockHttpServletRequestBuilder request, String json) throws Exception {
         return mvc.perform(request.contentType("application/json").content(json));
-    }
-
-    private long voucher(Loan loan, String type, Long debit, Long credit,
-                         BigDecimal amount) {
-        long debitLedger = debit != null ? debit : loan.getLedgerId();
-        long voucher = id("INSERT INTO voucher (branch_id, fy_id, loan_id, type, voucher_no, voucher_date) "
-                        + "VALUES (?, 1, ?, ?, ?, ?) RETURNING id",
-                loan.getBranchId(), loan.getId(), type, voucherNo.incrementAndGet(), loan.getLoanDate());
-        jdbc.update("INSERT INTO voucher_line (voucher_id, line_no, ledger_id, debit) VALUES (?, 1, ?, ?)",
-                voucher, debitLedger, amount);
-        jdbc.update("INSERT INTO voucher_line (voucher_id, line_no, ledger_id, credit) VALUES (?, 2, ?, ?)",
-                voucher, credit, amount);
-        return voucher;
     }
 
     private long cash() {

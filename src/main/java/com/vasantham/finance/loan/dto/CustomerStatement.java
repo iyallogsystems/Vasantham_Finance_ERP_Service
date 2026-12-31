@@ -15,6 +15,7 @@ public record CustomerStatement(Long customerId, String customerName, String pho
     }
 
     public record Entry(LocalDate date, Long loanId, Integer loanNo, Long voucherId, BigDecimal principalPaid,
-                        BigDecimal interestPaid, BigDecimal defaultPaid, BigDecimal loanBalance) {
+                        BigDecimal interestPaid, BigDecimal defaultPaid, BigDecimal interestRefund,
+                        BigDecimal loanBalance) {
     }
 }

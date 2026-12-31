@@ -30,6 +30,13 @@ server:
   port: ${SERVER_PORT:8080}
   compression:
     enabled: true
+
+app:
+  # Used when a request does not send a branch id.
+  default-branch-id: ${APP_DEFAULT_BRANCH_ID:1}
+  # The business's time zone. Decides what "today" means for date rules.
+  time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
+
 finance:
   time-zone: Asia/Kolkata    # decides what "today" is
   crypto:
@@ -43,5 +50,5 @@ finance:
     branch-code: MAIN
     financial-year-start-month: 4
     # Vasantham's rules, to be confirmed with the client. Change here, not in code.
-    due-order: DEFAULT, INTEREST, PRINCIPAL
+    due-order: DEFAULT, INTEREST    # a due never reduces the principal
     settlement-order: PRINCIPAL, INTEREST, DEFAULT

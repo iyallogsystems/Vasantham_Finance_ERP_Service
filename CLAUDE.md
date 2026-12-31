@@ -10,9 +10,9 @@ Shared notes for developers and for Claude Code. Keep them up to date as decisio
 
 ## Folder structure
 
-- Each feature has its own package: `customer/` and `loan/`. `common/` holds shared code only.
+- Each feature has its own package: `customer/`, `loan/` and `accounting/`. `common/` holds shared code only.
 - Inside each feature, put classes in subfolders by role: `controller/`, `service/`, `repository/` (one per table), `entity/` (table classes only, one per table), `dto/`, `enums/`, `validator/`. `loan/` also has `strategy/` for interest and payment rules.
-- `loan/` may import from `customer/`. `customer/` must never import from `loan/`.
+- `loan/` may import from `customer/`. `customer/` must never import from `loan/`. `accounting/` imports from neither.
 
 ## Stack
 
@@ -52,8 +52,10 @@ Profiles are `local` (the default) and `prod`, chosen with `SPRING_PROFILES_ACTI
 
 - All three modules (accounting, users and security, loan management) have migration scripts.
 - No seed data for roles, permissions or a first user.
-- Customer and loan APIs are built (design: `docs/customer-api-design.md`). No accounting services and no login yet.
-- Accounting is a `TODO` in small methods inside `LoanService`, `LoanReceiptService` and `LoanClosureService`. Until they are filled in, those saves answer 503 and store nothing.
+- Customer and loan APIs are built (design: `docs/customer-api-design.md`). Accounting APIs are built (design: `docs/accounting-api-design.md`). No login yet.
+- Loans are connected to accounting. `LoanVoucherService` is the only loan class that calls accounting: every debit and credit of a loan action is there.
+- Phase 2: daily loan dues. No schedule is created and `loan_instalment.paid_amount` is not updated until the client confirms the rule (`TODO` in `LoanReceiptService`).
+- Phase 2, open point: manual vouchers on a loan's own ledger stay allowed for now. They can make its balance differ from the remaining principal on the loan screen. Decide then whether to block them (except `OPENING`).
 - Every change to a loan must start with `LoanRepository.findForChange`. It raises the loan's version, so two PCs cannot save the same loan at once.
 - The login placeholder is `common/security/CurrentUser`.
 - `ApiIntegrationTest` writes data. It runs only with `FINANCE_TEST_DATABASE=disposable`, against a throwaway database.
@@ -70,17 +72,30 @@ The database does **not** update the balance tables. The service must, in the sa
 - Balance and voucher type rules are checked by the database at commit.
 - Only `bank_date` can change on a posted line.
 - P&L excludes `CLOSING` vouchers.
+- **Posting:** always through `VoucherService.post`. It locks the branch first, so vouchers of one branch post one after another.
+- **Backdating:** allowed in any open year. Set `fy_id` from the voucher date; a missing year is added automatically. Up to the end of the last closed year, nothing can be posted or cancelled.
+- **Year-end closing:** only `YearClosingService` makes `CLOSING` vouchers. Reopening the year cancels them.
+- **Admin only:** adding and changing bank accounts. Other accounting actions are open to all staff.
+- **Future dates:** not allowed for voucher date or bank date. The UI and the service validate this, not the database. Put `@PastOrPresent` on `voucherDate` and `bankDate` in request classes, with `@Valid` in the controller. `BusinessClockConfig` takes "today" from `app.time-zone` (default `Asia/Kolkata`), never from the server or browser.
+- **Branch:** use the `branchId` sent by the UI, otherwise `app.default-branch-id`. Get it through `BranchResolver`. This company has one branch.
+- **Ledgers:** never delete one, set `is_active = false` (only at zero balance, never a system ledger). Refuse new entries on an inactive ledger. Generate `code` from the name if none is sent.
+- **Loan vouchers:** the service sets `source`. The voucher API does not cancel `LOAN_SCREEN` vouchers.
+- **Opening balances:** enter them as an `OPENING` voucher.
 - Write a test that compares both balance tables with the totals from `voucher_line`.
+
 
 ## Loan rules
 
 - Each loan has its own ledger. Its balance is the outstanding principal.
 - Saving a loan action and its voucher happens in one transaction.
 - Daily loans have dues (`LOAN_INSTALMENT`). Monthly loans do not: interest is collected, and principal changes only when repaid.
-- A due payment clears default, then interest, then principal.
+- A due payment clears default, then interest, then counts as interest in advance (at most one month). It never reduces the principal: only `/repayments`, close and settle do.
+- Interest date change (`/interest-date-changes`, monthly loans only): never change `loan_date`. Interest dates come from `LoanBalanceService.schedule`; do not work them out from the loan date elsewhere.
+- Part repayment (`/repayments`): staff enter the principal, and how much of any pending interest or default to collect (the rest stays pending). Interest is capped at the repaid amount's share; interest on the remaining loan is taken as a due, with its own voucher. An interest refund for the running month is allowed. If a loan receipt cancel API is written, it must also cancel `refund_voucher_id`.
 - A settlement clears principal first, and the rest is waived.
 - Interest rule (confirmed by the client): one month is a calendar month, same date to same date, whatever its length (28 to 31 days). Monthly rate on remaining principal. Interest is paid in advance on the loan's monthly date (loan on 5 Jan: first month cut upfront on 5 Jan; interest for 5 Feb to 5 Mar paid on 5 Feb). Interest is always cut upfront, so there is no upfront flag on `LOAN`. For monthly loans it covers the first month.
 - Closing a loan: staff enter an interest refund (0 if none). Close posts two vouchers in one transaction: a receipt for the repayment, and a payment for the refund. The refund cannot exceed the interest paid for the current month (to confirm).
+- Pledged items are handed back in the close or settle request, in the same transaction. The separate return API is for items collected after closing; on an active loan it needs an admin's approval.
 - The loan screen shows the voucher lines as a read-only preview. Staff never enter debit or credit.
 
 ## Matching

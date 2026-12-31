@@ -41,7 +41,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
      */
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     @Query("SELECT l FROM Loan l WHERE l.id = :id")
-    Optional<Loan> findForChange(@Param("id") Long id);
+    Optional<Loan> getLoanById(@Param("id") Long id);
 
     @Query(value = "SELECT new com.vasantham.finance.loan.dto.LoanRow(l, c.name, c.phone, cl.closedDate) " + SEARCH
             + " ORDER BY l.loanNo DESC",

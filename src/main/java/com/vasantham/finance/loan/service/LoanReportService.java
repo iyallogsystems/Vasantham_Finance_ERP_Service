@@ -104,7 +104,7 @@ public class LoanReportService {
             if (!r.getReceiptDate().isBefore(from)) {
                 entries.add(new CustomerStatement.Entry(r.getReceiptDate(), r.getLoanId(),
                         byId.get(r.getLoanId()).getLoanNo(), r.getVoucherId(), r.getPrincipalPaid(),
-                        r.getInterestPaid(), r.getDefaultPaid(), after));
+                        r.getInterestPaid(), r.getDefaultPaid(), r.getInterestRefund(), after));
             }
         }
         // A closed or settled loan owes nothing: any principal left was waived.

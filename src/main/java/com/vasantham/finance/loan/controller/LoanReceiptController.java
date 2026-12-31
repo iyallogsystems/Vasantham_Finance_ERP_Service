@@ -8,6 +8,8 @@ import com.vasantham.finance.loan.dto.PendingInterest;
 import com.vasantham.finance.loan.dto.ReceiptPreview;
 import com.vasantham.finance.loan.dto.ReceiptRequest;
 import com.vasantham.finance.loan.dto.ReceiptResponse;
+import com.vasantham.finance.loan.dto.RepaymentPreview;
+import com.vasantham.finance.loan.dto.RepaymentRequest;
 import com.vasantham.finance.loan.service.LoanReceiptService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -46,6 +48,17 @@ public class LoanReceiptController {
     @ResponseStatus(HttpStatus.CREATED)
     public ReceiptResponse collect(@PathVariable Long id, @Valid @RequestBody ReceiptRequest request) {
         return service.collect(id, request);
+    }
+
+    @PostMapping("/{id}/repayments/preview")
+    public RepaymentPreview previewRepayment(@PathVariable Long id, @Valid @RequestBody RepaymentRequest request) {
+        return service.previewRepayment(id, request);
+    }
+
+    @PostMapping("/{id}/repayments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReceiptResponse repay(@PathVariable Long id, @Valid @RequestBody RepaymentRequest request) {
+        return service.repay(id, request);
     }
 
     @GetMapping("/{id}/receipts")
