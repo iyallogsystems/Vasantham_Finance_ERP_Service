@@ -1,6 +1,6 @@
 package com.vasantham.finance.loan.validator;
 
-import com.vasantham.finance.common.error.BusinessException;
+import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.loan.dto.LoanPosition;
 import com.vasantham.finance.loan.entity.Loan;
 import org.springframework.stereotype.Component;
@@ -32,6 +32,12 @@ public class LoanValidator {
         }
     }
 
+    public void requireApproval(boolean approvedByAdmin, String message) {
+        if (!approvedByAdmin) {
+            throw BusinessException.conflict(message);
+        }
+    }
+
     /** The loan is active and the date is between the loan date and today. Needs no receipts. */
     public void validateEntry(Loan loan, LocalDate date) {
         requireActive(loan);
@@ -43,6 +49,13 @@ public class LoanValidator {
     public void requireNotBeforeLastReceipt(LoanPosition position, LocalDate date) {
         if (position.lastReceiptDate() != null) {
             requireNotBefore(date, position.lastReceiptDate(), "the last receipt");
+        }
+    }
+
+    public void validateRefund(BigDecimal refund, BigDecimal limit) {
+        if (refund.compareTo(limit) > 0) {
+            throw BusinessException.invalid("The refund cannot be more than " + limit
+                    + ", the interest already paid that can be given back");
         }
     }
 

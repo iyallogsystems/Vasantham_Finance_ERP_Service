@@ -1,11 +1,12 @@
 package com.vasantham.finance.common.security;
 
-import com.vasantham.finance.common.config.FinanceProperties;
-import com.vasantham.finance.common.error.BusinessException;
+import java.util.Optional;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
+import com.vasantham.finance.common.config.FinanceProperties;
+import com.vasantham.finance.common.error.Exception.BusinessException;
 
 /**
  * The user behind the current action.
@@ -32,7 +33,7 @@ public class CurrentUser {
     }
 
     public boolean isActiveAdmin(Long userId) {
-        return jdbc.sql("""
+        return userId != null && jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM app_user u
                                          JOIN user_role ur ON ur.user_id = u.id
                                          JOIN role r ON r.id = ur.role_id

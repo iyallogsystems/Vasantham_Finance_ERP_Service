@@ -1,9 +1,10 @@
 package com.vasantham.finance.customer.validator;
 
-import com.vasantham.finance.common.error.BusinessException;
+import org.springframework.stereotype.Component;
+
+import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.customer.enums.DocumentType;
 import com.vasantham.finance.customer.enums.FileKind;
-import org.springframework.stereotype.Component;
 
 /** Checks an upload before anything is written to disk or to the database. */
 @Component

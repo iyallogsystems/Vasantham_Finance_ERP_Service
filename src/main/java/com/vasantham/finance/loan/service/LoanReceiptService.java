@@ -1,7 +1,6 @@
 package com.vasantham.finance.loan.service;
 
 import com.vasantham.finance.common.audit.AuditLog;
-import com.vasantham.finance.common.error.BusinessException;
 import com.vasantham.finance.loan.dto.DefaultChargeRequest;
 import com.vasantham.finance.loan.dto.DefaultChargeResponse;
 import com.vasantham.finance.loan.dto.InstalmentResponse;
@@ -12,6 +11,8 @@ import com.vasantham.finance.loan.dto.PendingInterest;
 import com.vasantham.finance.loan.dto.ReceiptPreview;
 import com.vasantham.finance.loan.dto.ReceiptRequest;
 import com.vasantham.finance.loan.dto.ReceiptResponse;
+import com.vasantham.finance.loan.dto.RepaymentPreview;
+import com.vasantham.finance.loan.dto.RepaymentRequest;
 import com.vasantham.finance.loan.entity.Loan;
 import com.vasantham.finance.loan.entity.LoanDefaultCharge;
 import com.vasantham.finance.loan.entity.LoanReceipt;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,7 @@ public class LoanReceiptService {
     private final LoanInstalmentRepository instalments;
     private final LoanDefaultChargeRepository defaultCharges;
     private final LoanBalanceService balances;
+    private final LoanVoucherService vouchers;
     private final LoanValidator loanValidator;
     private final LoanReceiptValidator receiptValidator;
     private final PaymentSplitter splitter;
@@ -49,7 +52,8 @@ public class LoanReceiptService {
 
     public LoanReceiptService(LoanRepository loans, LoanReceiptRepository receipts,
                               LoanInstalmentRepository instalments, LoanDefaultChargeRepository defaultCharges,
-                              LoanBalanceService balances, LoanValidator loanValidator,
+                              LoanBalanceService balances, LoanVoucherService vouchers,
+                              LoanValidator loanValidator,
                               LoanReceiptValidator receiptValidator, PaymentSplitter splitter, AuditLog auditLog,
                               Clock clock) {
         this.loans = loans;
@@ -57,6 +61,7 @@ public class LoanReceiptService {
         this.instalments = instalments;
         this.defaultCharges = defaultCharges;
         this.balances = balances;
+        this.vouchers = vouchers;
         this.loanValidator = loanValidator;
         this.receiptValidator = receiptValidator;
         this.splitter = splitter;
@@ -77,21 +82,61 @@ public class LoanReceiptService {
     public ReceiptPreview preview(Long loanId, ReceiptRequest request) {
         LoanPosition owed = owed(balances.find(loanId), request);
         PaymentSplit split = splitter.forDue(request.amount(), owed);
-        return new ReceiptPreview(owed.interest(), split.defaultAmount(), split.interest(), split.principal(),
-                owed.interest().subtract(split.interest()), owed.principal().subtract(split.principal()));
+        BigDecimal cleared = split.interest().min(owed.interest());
+        return new ReceiptPreview(owed.interest(), split.defaultAmount(), cleared, split.interest().subtract(cleared),
+                owed.interest().subtract(cleared), owed.principal());
     }
 
     @Transactional
     public ReceiptResponse collect(Long loanId, ReceiptRequest request) {
+        vouchers.requireNewRequest(request.requestId());
         Loan loan = balances.findForChange(loanId);
         PaymentSplit split = splitter.forDue(request.amount(), owed(loan, request));
 
-        Long voucherId = postReceiptVoucher(loan, request, split);
+        Long voucherId = vouchers.postReceipt(loan, request.date(), request.receivedInLedgerId(), split,
+                "due received", request.requestId());
         LoanReceipt receipt = receipts.save(new LoanReceipt(loanId, voucherId, request.date(),
                 split.defaultAmount(), split.interest(), split.principal()));
-        // TODO daily loans: once the schedule rule is confirmed, add the payment to loan_instalment.paid_amount.
+        // TODO phase 2, daily loans: once the schedule rule is confirmed, add the payment to loan_instalment.paid_amount.
         auditLog.record("loan_receipt", receipt.getId(), "RECORDED", null,
                 Map.of("loanId", loanId, "amount", request.amount(), "voucherId", voucherId));
+        return ReceiptResponse.from(receipt);
+    }
+
+    /** Pending amounts not entered yet are flagged, not refused, so the screen can ask for them. */
+    public RepaymentPreview previewRepayment(Long loanId, RepaymentRequest request) {
+        LoanPosition owed = owed(balances.find(loanId), request);
+        PaymentSplit split = split(request);
+        BigDecimal refund = orZero(request.interestRefund());
+        return new RepaymentPreview(owed.interest(), owed.defaultAmount(), owed.interestOn(request.principal()),
+                receiptValidator.isMissing(request.interest(), owed.interest()),
+                receiptValidator.isMissing(request.defaultAmount(), owed.defaultAmount()),
+                split.principal(), split.interest(), split.defaultAmount(),
+                owed.interest().subtract(split.interest()), owed.defaultAmount().subtract(split.defaultAmount()),
+                owed.currentMonthPaid(), refund, split.total().subtract(refund),
+                owed.principal().subtract(split.principal()));
+    }
+
+    /** Part of the principal given back. The loan continues, and later periods are charged on what is left. */
+    @Transactional
+    public ReceiptResponse repay(Long loanId, RepaymentRequest request) {
+        vouchers.requireNewRequest(request.requestId());
+        Loan loan = balances.findForChange(loanId);
+        receiptValidator.requirePendingEntered(request, owed(loan, request));
+        PaymentSplit split = split(request);
+        BigDecimal refund = orZero(request.interestRefund());
+
+        Long voucherId = vouchers.postReceipt(loan, request.date(), request.receivedInLedgerId(), split,
+                "part repayment", request.requestId());
+        Long refundVoucherId = refund.signum() > 0
+                ? vouchers.postInterestRefund(loan, request.date(), request.receivedInLedgerId(), refund,
+                        request.requestId())
+                : null;
+        LoanReceipt receipt = receipts.save(new LoanReceipt(loanId, voucherId, request.date(),
+                split.defaultAmount(), split.interest(), split.principal(), refund, refundVoucherId));
+        auditLog.record("loan_receipt", receipt.getId(), "PRINCIPAL_REPAID", null,
+                Map.of("loanId", loanId, "principal", split.principal(), "interest", split.interest(),
+                        "default", split.defaultAmount(), "interestRefund", refund, "voucherId", voucherId));
         return ReceiptResponse.from(receipt);
     }
 
@@ -118,15 +163,19 @@ public class LoanReceiptService {
         return new DefaultChargeResponse(saved.getId(), saved.getChargeDate(), saved.getAmount(), saved.getReason());
     }
 
-    Long postReceiptVoucher(Loan loan, ReceiptRequest request, PaymentSplit split) {
-        // TODO accounting: RECEIPT voucher, source LOAN_SCREEN, with loan id, date and created by.
-        //   Debit   received-in ledger   total
-        //   Credit  DEFAULT ledger       default part
-        //   Credit  INTEREST ledger      interest part
-        //   Credit  loan ledger          principal part
-        // Leave out lines that are zero. Use request.requestId() so a double click cannot post twice.
-        // It must run inside this transaction.
-        throw BusinessException.unavailable("Accounting is not available yet, so nothing was saved");
+    private LoanPosition owed(Loan loan, RepaymentRequest request) {
+        LoanPosition owed = balances.positionForEntry(loan, request.date());
+        receiptValidator.validateRepayment(request, owed);
+        loanValidator.validateRefund(orZero(request.interestRefund()), owed.currentMonthPaid());
+        return owed;
+    }
+
+    private static PaymentSplit split(RepaymentRequest request) {
+        return new PaymentSplit(orZero(request.defaultAmount()), orZero(request.interest()), request.principal());
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private LoanPosition owed(Loan loan, ReceiptRequest request) {

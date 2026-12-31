@@ -1,6 +1,6 @@
 package com.vasantham.finance.loan.validator;
 
-import com.vasantham.finance.common.error.BusinessException;
+import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.loan.entity.LoanPledge;
 import com.vasantham.finance.loan.enums.PledgeStatus;
 import org.springframework.stereotype.Component;

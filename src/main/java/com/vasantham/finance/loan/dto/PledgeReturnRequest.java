@@ -6,5 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
-public record PledgeReturnRequest(@NotNull LocalDate returnedDate, @NotBlank @Size(max = 100) String returnedTo) {
+/** approvedByUserId is needed only while the loan is active. */
+public record PledgeReturnRequest(@NotNull LocalDate returnedDate, @NotBlank @Size(max = 100) String returnedTo,
+                                  Long approvedByUserId) {
 }

@@ -1,9 +1,9 @@
 package com.vasantham.finance.customer.controller;
 
-import com.vasantham.finance.customer.enums.DocumentType;
-import com.vasantham.finance.customer.dto.DocumentFile;
-import com.vasantham.finance.customer.dto.DocumentResponse;
-import com.vasantham.finance.customer.service.CustomerDocumentService;
+import java.nio.charset.StandardCharsets;
+
+import java.util.List;
+
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -17,21 +17,25 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
+
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.charset.StandardCharsets;
-import java.util.List;
+import com.vasantham.finance.customer.dto.DocumentFile;
+import com.vasantham.finance.customer.dto.DocumentResponse;
+import com.vasantham.finance.customer.enums.DocumentType;
+import com.vasantham.finance.customer.service.CustomerDocumentService;
 
 @RestController
 @RequestMapping("/api/customers/{customerId}/documents")
 public class CustomerDocumentController {
 
-    private final CustomerDocumentService service;
+    private final CustomerDocumentService customerDocumentService;
 
-    public CustomerDocumentController(CustomerDocumentService service) {
-        this.service = service;
+    public CustomerDocumentController(CustomerDocumentService customerDocumentService) {
+        this.customerDocumentService = customerDocumentService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -39,17 +43,17 @@ public class CustomerDocumentController {
     public DocumentResponse upload(@PathVariable Long customerId,
                                    @RequestParam DocumentType docType,
                                    @RequestPart MultipartFile file) {
-        return service.upload(customerId, docType, file);
+        return customerDocumentService.upload(customerId, docType, file);
     }
 
     @GetMapping
     public List<DocumentResponse> list(@PathVariable Long customerId) {
-        return service.list(customerId);
+        return customerDocumentService.list(customerId);
     }
 
     @GetMapping("/{documentId}")
     public ResponseEntity<Resource> open(@PathVariable Long customerId, @PathVariable Long documentId) {
-        DocumentFile file = service.open(customerId, documentId);
+        DocumentFile file = customerDocumentService.open(customerId, documentId);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .cacheControl(CacheControl.noStore())

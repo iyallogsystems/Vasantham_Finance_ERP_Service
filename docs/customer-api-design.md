@@ -1,7 +1,7 @@
 # API design: Customer and Loan
 
 ## Context
-All 29 APIs below are built. Those marked **Waits** need the accounting module: until it is connected they answer 503 and save nothing.
+All 29 APIs below are built. Loan saves post their vouchers in the accounting module, in the same transaction.
 
 - This part covers customer and loan. Accounting belongs to another module.
 - Requirement: `docs/demo/index.html`. Schema: `database/design/02-loan-management.md`.
@@ -29,7 +29,7 @@ finance/common/   shared: encryption, error format, configuration, audit log, cu
 Loan code may use customer code, never the reverse.
 
 ## Words used below
-**Ready**: works fully now. **Waits**: needs the accounting module. **Preview**: shows the calculation and saves nothing.
+**Ready**: works fully now. **Preview**: shows the calculation and saves nothing.
 
 ## 1. Customer
 
@@ -80,7 +80,7 @@ Each file must record who uploaded it. Until login is built, that is the user id
 | # | API | What it does | State |
 |---|---|---|---|
 | L1 | `POST /api/loans/preview` | Shows interest cut, amount the customer receives, document charge | Ready |
-| L2 | `POST /api/loans` | Create a loan with guarantors | Waits |
+| L2 | `POST /api/loans` | Create a loan with guarantors | Ready |
 | L3 | `GET /api/loans` | List, in pages, with filters | Ready |
 | L4 | `GET /api/loans/{id}` | Details, guarantors, remaining principal, pending interest, default | Ready |
 
@@ -105,37 +105,63 @@ Each file must record who uploaded it. Until login is built, that is the user id
 | # | API | What it does | State |
 |---|---|---|---|
 | D1 | `GET /api/loans/pending-interest` | Loans with unpaid interest or default. Optional filter: `collectionType` | Ready |
-| D2 | `POST /api/loans/{id}/receipts/preview` | Splits an amount: default, then interest, then principal | Ready |
-| D3 | `POST /api/loans/{id}/receipts` | Save the due | Waits |
+| D2 | `POST /api/loans/{id}/receipts/preview` | Splits an amount: default, then interest, then interest in advance. Never principal | Ready |
+| D3 | `POST /api/loans/{id}/receipts` | Save the due | Ready |
 | D4 | `GET /api/loans/{id}/receipts` | Payment history | Ready |
 | D5 | `GET /api/loans/{id}/instalments` | Due schedule (daily loans) | Built, but the list is empty until the schedule rule is known |
 | D6 | `POST /api/loans/{id}/default-charges` | Add a default (penalty) amount | Ready |
+| D7 | `POST /api/loans/{id}/repayments/preview` | Part of the principal given back: what is pending, the refund limit, the net to pay and the principal after | Ready |
+| D8 | `POST /api/loans/{id}/repayments` | Save the part repayment. The loan continues | Ready |
+| D9 | `POST /api/loans/{id}/interest-date-changes/preview` | The date being replaced, the extra days and a by-day amount as a guide | Ready |
+| D10 | `POST /api/loans/{id}/interest-date-changes` | Move the monthly interest date | Ready |
+| D11 | `GET /api/loans/{id}/interest-date-changes` | History of date changes | Ready |
 
 | API | Required fields | Optional fields |
 |---|---|---|
 | D2, D3 | `amount`, `date`, `receivedInLedgerId` | `requestId` |
 | D6 | `amount`, `date` | `reason` |
+| D7, D8 | `date`, `receivedInLedgerId`, `principal` | `interest`, `defaultAmount`, `interestRefund`, `requestId` |
+| D9 | `newDate` | |
+| D10 | `newDate`, `extraInterest`, `reason` | |
 
-A due cannot be more than the customer owes.
+A due never reduces the principal; only D8 and closing do. Money paid early is kept as interest in advance and covers the next month when it starts. A due can be at most the pending default and interest plus one month's interest ahead.
+
+On closing, interest paid in advance can be given back: `refundLimit` in S1 includes it.
+
+**Interest date change (D9 to D11)**
+- Monthly loans only. The loan date and months already due never change.
+- `newDate` is the first date to pay on: 10 March moves interest from the 5th to the 10th, from March. It must be after the next interest date and within one year.
+- `extraInterest` is for the days in between, entered by staff, 0 if none. It becomes due on the old date and is collected as a normal due.
+- A change cannot be edited or deleted. To correct one, add another with a later date.
+
+**Part repayment (D7, D8)**
+- If interest is pending, D8 answers 409 until `interest` is sent. Staff decide how much to collect, from 0 to the interest on the repaid amount (`interestOnRepaid` in D7). The rest stays pending.
+- Example: 1,00,000 at 2% with 2,000 pending. Repaying 50,000 takes at most 1,000 interest. The other 1,000 belongs to the remaining loan and is collected with D3, which gives it its own voucher.
+- `defaultAmount` is also required when a default is pending: from 0 to the full pending amount.
+- D7 does not refuse a blank amount. It returns `interestRequired` or `defaultRequired`, so the screen can show the field.
+- `interestRefund` is at most the interest paid for the running month, less refunds already given. It posts a separate payment voucher.
+- `principal` must be less than the remaining principal. For the full amount, use S2.
+- The lower principal counts from the next monthly date.
 
 ## 4. Close and settle
 
 | # | API | What it does | State |
 |---|---|---|---|
 | S1 | `POST /api/loans/{id}/closure/preview` | Total due, the interest refund entered (input `interestRefund`, 0 if none), the net amount the customer pays after refund, and for a settlement the waived amount | Ready |
-| S2 | `POST /api/loans/{id}/close` | Close with full payment. Input includes `interestRefund` (0 if none). Posts two vouchers in one transaction: a receipt for the repayment and a payment for the refund | Waits |
-| S3 | `POST /api/loans/{id}/settle` | Accept less and waive the rest. Needs reason and approver | Waits |
+| S2 | `POST /api/loans/{id}/close` | Close with full payment. Input includes `interestRefund` (0 if none). Posts two vouchers in one transaction: a receipt for the repayment and a payment for the refund | Ready |
+| S3 | `POST /api/loans/{id}/settle` | Accept less and waive the rest. Needs reason and approver | Ready |
 
 | API | Required fields | Optional fields |
 |---|---|---|
 | S1 | `date` | `interestRefund`, `settlementAmount` |
-| S2 | `date`, `receivedInLedgerId` | `interestRefund`, `approvedByUserId`, `requestId` |
-| S3 | `date`, `receivedInLedgerId`, `amount`, `reason`, `approvedByUserId` | `requestId` |
+| S2 | `date`, `receivedInLedgerId` | `interestRefund`, `returnedPledgeIds`, `returnedTo`, `approvedByUserId`, `requestId` |
+| S3 | `date`, `receivedInLedgerId`, `amount`, `reason`, `approvedByUserId` | `returnedPledgeIds`, `returnedTo`, `requestId` |
 
 - S1 previews a full close. Send `settlementAmount` to preview a settlement instead.
-- S2 needs `approvedByUserId` only when a pledged item is still held.
+- S2 and S3 hand back the items in `returnedPledgeIds` in the same transaction, so the return is undone if the close fails. `returnedTo` is then required.
+- S2 needs `approvedByUserId` only when a pledged item is still held after that.
 - In S2 and S3, the approver must be an active user with the `ADMIN` role.
-- S2 saves even without accounting in one case: nothing is owed and there is no refund, so no voucher is needed.
+- If nothing is owed and there is no refund, S2 closes the loan without a voucher.
 - A settlement clears principal first. Its amount must be less than the total due.
 
 ## 5. Pledges
@@ -144,12 +170,12 @@ A due cannot be more than the customer owes.
 |---|---|---|---|
 | P1 | `POST /api/loans/{id}/pledges` | Record an item received | Ready |
 | P2 | `GET /api/loans/{id}/pledges` | Items on a loan | Ready |
-| P3 | `POST /api/loans/{id}/pledges/{pledgeId}/return` | Mark returned: date and to whom. Also works on a closed loan | Ready |
+| P3 | `POST /api/loans/{id}/pledges/{pledgeId}/return` | Mark returned: date and to whom. For items collected after closing. On an active loan it needs an admin's approval | Ready |
 
 | API | Required fields | Optional fields |
 |---|---|---|
 | P1 | `itemType`, `description`, `receivedDate` | `referenceNo`, `estimatedValue` |
-| P3 | `returnedDate`, `returnedTo` | |
+| P3 | `returnedDate`, `returnedTo` | `approvedByUserId` |
 
 `itemType` is `GOLD`, `LAND`, `PROPERTY`, `VEHICLE`, `CHEQUE`, `PROMISSORY_NOTE` or `OTHER`.
 
@@ -162,13 +188,13 @@ A due cannot be more than the customer owes.
 | R3 | `GET /api/loans/reports/balance-sheet` | Principal and interest balance per active loan (interest includes default) | Ready |
 | R4 | `GET /api/customers/{id}/ledger` | Statement for one customer, by customer ID, across all their loans: loan summary and every payment in the financial year, with loan balance. Two customers with the same name and phone are never merged | Ready |
 
-R1, R2 and R3 take an optional `collectionType` filter. Cash and bank balances on the dashboard wait for accounting.
+R1, R2 and R3 take an optional `collectionType` filter. Cash and bank balances come from `GET /api/accounting/reports/cash-position`.
 
 **Later:** loan and pledge documents, monthly and yearly reports (need accounting).
 
 ## Rules for all requests
 - Dates are `YYYY-MM-DD`. Amounts have at most 2 decimals. Loan entries cannot have a future date.
-- `requestId` is an optional text, up to 50 characters, that the screen creates once per save. It will stop a double click from saving twice. The check comes with the accounting voucher, so it has no effect yet.
+- `requestId` is an optional text, up to 50 characters, that the screen creates once per save. It stops a double click from saving twice: the second save answers 409, "This entry was already saved".
 
 ## Errors
 Every error has the same format:
@@ -185,15 +211,14 @@ Every error has the same format:
 |---|---|
 | 400 | A field is missing or wrong, or a rule is broken (for example, paying more than is owed) |
 | 404 | The customer, loan, pledge or file does not exist |
-| 409 | Not possible now: the loan is already closed, admin approval is missing, or another PC saved the same loan first. For the last one, refresh and try again |
+| 409 | Not possible now: the loan is already closed, admin approval is missing, the entry was already saved, cash or bank does not hold enough, the financial year is closed, or another PC saved the same loan first. For the last one, refresh and try again |
 | 413 | The file is larger than 5 MB |
-| 503 | Accounting is not connected yet, or no user is set. Nothing was saved |
+| 503 | No user is set (`FINANCE_DEFAULT_USER_ID`), or a branch or system ledger is missing. Nothing was saved |
 
-## How "Waits" works
-Saving a loan or a due needs a real ledger or voucher row from accounting. Until then:
-- The save code is written. The accounting steps are small methods marked `TODO accounting`, each saying what to debit and credit. They are in `LoanService`, `LoanReceiptService` and `LoanClosureService`.
-- These APIs answer 503 and save nothing.
-- When accounting is ready, only those methods are filled in.
+## How saves reach accounting
+- `LoanVoucherService` posts every voucher. The debits and credits are listed in `docs/accounting-api-design.md`.
+- If accounting refuses a voucher, the whole save is undone.
+- Money accounts must be cash or bank ledgers. Loan vouchers cannot be cancelled from the voucher screen.
 
 ## Questions for the client
 

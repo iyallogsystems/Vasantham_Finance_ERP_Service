@@ -42,17 +42,32 @@ public class LoanReceipt {
     @Column(name = "principal_paid", nullable = false, precision = 15, scale = 2)
     private BigDecimal principalPaid;
 
+    /** Interest given back with a part repayment. */
+    @Column(name = "interest_refund", nullable = false, precision = 15, scale = 2)
+    private BigDecimal interestRefund;
+
+    @Column(name = "refund_voucher_id")
+    private Long refundVoucherId;
+
     protected LoanReceipt() {
     }
 
     public LoanReceipt(Long loanId, Long voucherId, LocalDate receiptDate, BigDecimal defaultPaid,
                        BigDecimal interestPaid, BigDecimal principalPaid) {
+        this(loanId, voucherId, receiptDate, defaultPaid, interestPaid, principalPaid, BigDecimal.ZERO, null);
+    }
+
+    public LoanReceipt(Long loanId, Long voucherId, LocalDate receiptDate, BigDecimal defaultPaid,
+                       BigDecimal interestPaid, BigDecimal principalPaid, BigDecimal interestRefund,
+                       Long refundVoucherId) {
         this.loanId = loanId;
         this.voucherId = voucherId;
         this.receiptDate = receiptDate;
         this.defaultPaid = defaultPaid;
         this.interestPaid = interestPaid;
         this.principalPaid = principalPaid;
+        this.interestRefund = interestRefund;
+        this.refundVoucherId = refundVoucherId;
         this.amountReceived = defaultPaid.add(interestPaid).add(principalPaid);
     }
 
@@ -64,4 +79,6 @@ public class LoanReceipt {
     public BigDecimal getDefaultPaid() { return defaultPaid; }
     public BigDecimal getInterestPaid() { return interestPaid; }
     public BigDecimal getPrincipalPaid() { return principalPaid; }
+    public BigDecimal getInterestRefund() { return interestRefund; }
+    public Long getRefundVoucherId() { return refundVoucherId; }
 }

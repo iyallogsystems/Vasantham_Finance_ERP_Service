@@ -3,6 +3,7 @@ package com.vasantham.finance.loan.service;
 import com.vasantham.finance.loan.dto.LoanPosition;
 import com.vasantham.finance.loan.dto.PaymentSplit;
 import com.vasantham.finance.loan.entity.Loan;
+import com.vasantham.finance.loan.entity.LoanInterestDateChange;
 import com.vasantham.finance.loan.entity.LoanReceipt;
 import com.vasantham.finance.loan.enums.CollectionType;
 import com.vasantham.finance.loan.enums.PaymentPart;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LoanBalanceServiceTest {
 
-    private final LoanBalanceService balances = new LoanBalanceService(null, null, null, null,
+    private final LoanBalanceService balances = new LoanBalanceService(null, null, null, null, null,
             List.of(new DailyInterestStrategy(), new WeeklyInterestStrategy(), new MonthlyInterestStrategy()));
 
     private static BigDecimal money(String value) {
@@ -40,7 +41,15 @@ class LoanBalanceServiceTest {
     }
 
     private LoanPosition on(Loan loan, String date, LoanReceipt... receipts) {
-        return balances.calculate(loan, List.of(receipts), List.of(), LocalDate.parse(date));
+        return balances.calculate(loan, List.of(receipts), List.of(), List.of(), LocalDate.parse(date));
+    }
+
+    private LoanPosition moved(String date, List<LoanInterestDateChange> changes, LoanReceipt... receipts) {
+        return balances.calculate(loanOn("2026-01-05"), List.of(receipts), List.of(), changes, LocalDate.parse(date));
+    }
+
+    private static LoanInterestDateChange change(String oldDate, String newDate, String extra) {
+        return new LoanInterestDateChange(1L, LocalDate.parse(oldDate), LocalDate.parse(newDate), money(extra), "x", 1L);
     }
 
     private static void assertMoney(String expected, BigDecimal actual) {
@@ -86,17 +95,71 @@ class LoanBalanceServiceTest {
     }
 
     @Test
+    void interestPaidEarlyCoversTheNextMonthAndLeavesThePrincipal() {
+        LoanReceipt early = paid("2026-02-03", "2000", "0");
+        LoanPosition before = on(loanOn("2026-01-05"), "2026-02-04", early);
+        assertMoney("100000", before.principal());
+        assertMoney("2000", before.interestInAdvance());
+        assertMoney("0", before.dueLimit());
+        assertMoney("2000", before.currentMonthPaid());
+        assertMoney("4000", before.closingRefundLimit());
+
+        LoanPosition onDueDate = on(loanOn("2026-01-05"), "2026-02-05", early);
+        assertMoney("0", onDueDate.interest());
+        assertMoney("0", onDueDate.interestInAdvance());
+        assertMoney("2000", onDueDate.currentMonthPaid());
+        assertMoney("2000", on(loanOn("2026-01-05"), "2026-03-05", early).interest());
+    }
+
+    @Test
+    void movingTheInterestDateChargesTheExtraDaysAndLaterMonthsFollowTheNewDate() {
+        List<LoanInterestDateChange> changes = List.of(change("2026-03-05", "2026-03-10", "333"));
+        LoanReceipt february = paid("2026-02-05", "2000", "0");
+
+        assertMoney("0", moved("2026-03-04", changes, february).interest());
+        LoanPosition extraDays = moved("2026-03-07", changes, february);
+        assertMoney("333", extraDays.interest());
+        assertEquals(LocalDate.parse("2026-03-10"), extraDays.nextInterestDate());
+        assertMoney("2333", moved("2026-03-10", changes, february).interest());
+        assertEquals(LocalDate.parse("2026-04-10"), moved("2026-04-05", changes, february).nextInterestDate());
+        assertMoney("4333", moved("2026-04-10", changes, february).interest());
+    }
+
+    @Test
+    void theInterestDateCanMoveMoreThanOnce() {
+        List<LoanInterestDateChange> changes = List.of(change("2026-03-05", "2026-03-10", "0"),
+                change("2026-05-10", "2026-05-20", "500"));
+        assertMoney("8500", moved("2026-05-20", changes).interest());
+        assertEquals(LocalDate.parse("2026-06-20"), moved("2026-05-20", changes).nextInterestDate());
+    }
+
+    @Test
+    void refundCannotBeGivenTwiceInOneMonthAndDoesNotMakeInterestDueAgain() {
+        LoanReceipt repayment = new LoanReceipt(1L, 1L, LocalDate.parse("2026-02-10"), BigDecimal.ZERO,
+                money("2000"), money("50000"), money("700"), 2L);
+        LoanPosition sameMonth = on(loanOn("2026-01-05"), "2026-02-20", repayment);
+        assertMoney("0", sameMonth.interest());
+        assertMoney("1300", sameMonth.currentMonthPaid());
+
+        LoanPosition nextMonth = on(loanOn("2026-01-05"), "2026-03-06", repayment,
+                paid("2026-03-05", "1000", "0"));
+        assertMoney("0", nextMonth.interest());
+        assertMoney("1000", nextMonth.currentMonthPaid());
+    }
+
+    @Test
     void moneyIsSplitInTheConfiguredOrder() {
         LoanPosition owed = new LoanPosition(money("1000"), money("200"), money("50"), 0, LocalDate.EPOCH,
-                BigDecimal.ZERO, null);
+                BigDecimal.ZERO, BigDecimal.ZERO, money("20"), null);
         PaymentSplitter splitter = new PaymentSplitter(new LoanRuleProperties("MAIN", 4,
-                ordered(PaymentPart.DEFAULT, PaymentPart.INTEREST, PaymentPart.PRINCIPAL),
+                ordered(PaymentPart.DEFAULT, PaymentPart.INTEREST),
                 ordered(PaymentPart.PRINCIPAL, PaymentPart.INTEREST, PaymentPart.DEFAULT)));
 
-        PaymentSplit due = splitter.forDue(money("300"), owed);
+        PaymentSplit due = splitter.forDue(money("270"), owed);
         assertMoney("50", due.defaultAmount());
-        assertMoney("200", due.interest());
-        assertMoney("50", due.principal());
+        assertMoney("220", due.interest());
+        assertMoney("0", due.principal());
+        assertMoney("270", owed.dueLimit());
 
         PaymentSplit settlement = splitter.forSettlement(money("1100"), owed);
         assertMoney("1000", settlement.principal());

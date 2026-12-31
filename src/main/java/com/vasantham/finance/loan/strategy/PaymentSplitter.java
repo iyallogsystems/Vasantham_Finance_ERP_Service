@@ -20,8 +20,11 @@ public class PaymentSplitter {
         this.rules = rules;
     }
 
+    /** Never touches the principal: money above what is pending is interest paid in advance. */
     public PaymentSplit forDue(BigDecimal amount, LoanPosition owed) {
-        return split(amount, owed, rules.dueOrder());
+        PaymentSplit pending = split(amount, owed, rules.dueOrder());
+        return new PaymentSplit(pending.defaultAmount(), pending.interest().add(amount.subtract(pending.total())),
+                BigDecimal.ZERO);
     }
 
     public PaymentSplit forSettlement(BigDecimal amount, LoanPosition owed) {
@@ -42,6 +45,6 @@ public class PaymentSplitter {
             left = left.subtract(take);
         }
         return new PaymentSplit(paid.get(PaymentPart.DEFAULT), paid.get(PaymentPart.INTEREST),
-                paid.get(PaymentPart.PRINCIPAL));
+                paid.getOrDefault(PaymentPart.PRINCIPAL, BigDecimal.ZERO));
     }
 }

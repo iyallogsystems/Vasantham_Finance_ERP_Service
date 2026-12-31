@@ -5,7 +5,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record LoanDetail(LoanSummary loan, BigDecimal documentCharge, BigDecimal remainingPrincipal,
-                         BigDecimal pendingInterest, BigDecimal pendingDefault, LocalDate nextInterestDate,
+                         BigDecimal pendingInterest, BigDecimal interestInAdvance,
+                         BigDecimal pendingDefault, LocalDate nextInterestDate,
                          List<Guarantor> guarantors, Closure closure) {
 
     public record Guarantor(Long id, String name, String phone, String relationship) {

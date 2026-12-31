@@ -23,7 +23,7 @@ Customer photos, Aadhaar, PAN and pledge documents are kept as files. The databa
 | `FINANCE_CRYPTO_KEY` | Base64 of 32 random bytes. Keep it out of Git |
 | `DOCUMENT_STORAGE_PATH` | Folder for card files |
 | `FINANCE_CORS_ALLOWED_ORIGINS` | Address of the UI as the LAN PCs open it, for example `http://192.168.1.10:[*]` |
-| `FINANCE_DEFAULT_USER_ID` | `app_user` id recorded until login is built. Without it, uploads and financial saves are refused |
+| `FINANCE_DEFAULT_USER_ID` | `app_user` id recorded until login is built. Without it, uploads and financial saves are refused. Bank accounts can be added or changed only if this user is active and has the `ADMIN` role |
 | `LOG_FILE` | Optional. Default `logs/finance-erp.log` |
 
 ## Local network (one server PC, three others)

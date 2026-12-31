@@ -16,7 +16,13 @@ import java.util.Set;
 public record LoanRuleProperties(
         @NotBlank String branchCode,
         @Min(1) @Max(12) int financialYearStartMonth,
-        @Size(min = 3, max = 3, message = "must list DEFAULT, INTEREST and PRINCIPAL") Set<PaymentPart> dueOrder,
+        @Size(min = 2, max = 2, message = "must list DEFAULT and INTEREST") Set<PaymentPart> dueOrder,
         @Size(min = 3, max = 3, message = "must list DEFAULT, INTEREST and PRINCIPAL") Set<PaymentPart> settlementOrder
 ) {
+
+    public LoanRuleProperties {
+        if (dueOrder != null && dueOrder.contains(PaymentPart.PRINCIPAL)) {
+            throw new IllegalArgumentException("due-order cannot contain PRINCIPAL: a due never reduces the principal");
+        }
+    }
 }

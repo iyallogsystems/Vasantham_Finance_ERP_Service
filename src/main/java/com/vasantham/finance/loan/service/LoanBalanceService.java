@@ -1,18 +1,5 @@
 package com.vasantham.finance.loan.service;
 
-import com.vasantham.finance.common.error.NotFoundException;
-import com.vasantham.finance.loan.dto.LoanPosition;
-import com.vasantham.finance.loan.entity.Loan;
-import com.vasantham.finance.loan.entity.LoanDefaultCharge;
-import com.vasantham.finance.loan.entity.LoanReceipt;
-import com.vasantham.finance.loan.enums.CollectionType;
-import com.vasantham.finance.loan.repository.LoanDefaultChargeRepository;
-import com.vasantham.finance.loan.repository.LoanReceiptRepository;
-import com.vasantham.finance.loan.repository.LoanRepository;
-import com.vasantham.finance.loan.strategy.InterestStrategy;
-import com.vasantham.finance.loan.validator.LoanValidator;
-import org.springframework.stereotype.Service;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -22,6 +9,22 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.springframework.stereotype.Service;
+
+import com.vasantham.finance.common.error.Exception.NotFoundException;
+import com.vasantham.finance.loan.dto.LoanPosition;
+import com.vasantham.finance.loan.entity.Loan;
+import com.vasantham.finance.loan.entity.LoanDefaultCharge;
+import com.vasantham.finance.loan.entity.LoanInterestDateChange;
+import com.vasantham.finance.loan.entity.LoanReceipt;
+import com.vasantham.finance.loan.enums.CollectionType;
+import com.vasantham.finance.loan.repository.LoanDefaultChargeRepository;
+import com.vasantham.finance.loan.repository.LoanInterestDateChangeRepository;
+import com.vasantham.finance.loan.repository.LoanReceiptRepository;
+import com.vasantham.finance.loan.repository.LoanRepository;
+import com.vasantham.finance.loan.strategy.InterestStrategy;
+import com.vasantham.finance.loan.validator.LoanValidator;
 
 /**
  * Finds a loan and works out what it owes. Previews, saves and reports all use this one class,
@@ -33,33 +36,41 @@ public class LoanBalanceService {
     private record Period(LocalDate start, BigDecimal interest) {
     }
 
-    private final LoanRepository loans;
-    private final LoanReceiptRepository receipts;
-    private final LoanDefaultChargeRepository defaultCharges;
-    private final LoanValidator validator;
+    /** One date interest is due. fixedInterest is null for a normal month, or the amount for the days of a date change. */
+    private record InterestDate(LocalDate date, BigDecimal fixedInterest) {
+    }
+
+    private final LoanRepository loanRepository;
+    private final LoanReceiptRepository loanReceiptRepository;
+    private final LoanDefaultChargeRepository loanDefaultChargeRepository;
+    private final LoanInterestDateChangeRepository loanInterestDateChangeRepository;
+    private final LoanValidator loanValidator;
     private final Map<CollectionType, InterestStrategy> strategies;
 
-    public LoanBalanceService(LoanRepository loans, LoanReceiptRepository receipts,
-                              LoanDefaultChargeRepository defaultCharges, LoanValidator validator,
+    public LoanBalanceService(LoanRepository loanRepository, LoanReceiptRepository loanReceiptRepository,
+                              LoanDefaultChargeRepository loanDefaultChargeRepository,
+                              LoanInterestDateChangeRepository loanInterestDateChangeRepository,
+                              LoanValidator loanValidator,
                               List<InterestStrategy> strategies) {
-        this.loans = loans;
-        this.receipts = receipts;
-        this.defaultCharges = defaultCharges;
-        this.validator = validator;
+        this.loanRepository = loanRepository;
+        this.loanReceiptRepository = loanReceiptRepository;
+        this.loanDefaultChargeRepository = loanDefaultChargeRepository;
+        this.loanInterestDateChangeRepository = loanInterestDateChangeRepository;
+        this.loanValidator = loanValidator;
         this.strategies = strategies.stream().collect(Collectors.toMap(InterestStrategy::type, Function.identity()));
     }
 
     public Loan find(Long loanId) {
-        return loans.findById(loanId).orElseThrow(() -> notFound(loanId));
+        return loanRepository.findById(loanId).orElseThrow(() -> notFound(loanId));
     }
 
     /** For saves: see {@link LoanRepository#findForChange}. */
     public Loan findForChange(Long loanId) {
-        return loans.findForChange(loanId).orElseThrow(() -> notFound(loanId));
+        return loanRepository.getLoanById(loanId).orElseThrow(() -> notFound(loanId));
     }
 
     public void requireExists(Long loanId) {
-        if (!loans.existsById(loanId)) {
+        if (!loanRepository.existsById(loanId)) {
             throw notFound(loanId);
         }
     }
@@ -70,42 +81,78 @@ public class LoanBalanceService {
 
     /** What is owed on the date of a new entry. Checks the loan and the date before reading its receipts. */
     public LoanPosition positionForEntry(Loan loan, LocalDate date) {
-        validator.validateEntry(loan, date);
+        loanValidator.validateEntry(loan, date);
         LoanPosition position = positions(List.of(loan), date).get(loan.getId());
-        validator.requireNotBeforeLastReceipt(position, date);
+        loanValidator.requireNotBeforeLastReceipt(position, date);
         return position;
     }
 
-    /** Positions by loan id. Always two queries, however many loans are given. */
+    /** Positions by loan id. Always three queries, however many loans are given. */
     public Map<Long, LoanPosition> positions(List<Loan> forLoans, LocalDate asOf) {
         if (forLoans.isEmpty()) {
             return Map.of();
         }
         List<Long> ids = forLoans.stream().map(Loan::getId).toList();
-        Map<Long, List<LoanReceipt>> receiptsByLoan = receipts.findLive(ids).stream()
+        Map<Long, List<LoanReceipt>> receiptsByLoan = loanReceiptRepository.findLive(ids).stream()
                 .collect(Collectors.groupingBy(LoanReceipt::getLoanId));
-        Map<Long, List<LoanDefaultCharge>> chargesByLoan = defaultCharges.findByLoanIdIn(ids).stream()
+        Map<Long, List<LoanDefaultCharge>> chargesByLoan = loanDefaultChargeRepository.findByLoanIdIn(ids).stream()
                 .collect(Collectors.groupingBy(LoanDefaultCharge::getLoanId));
+        Map<Long, List<LoanInterestDateChange>> dateChangesByLoan = loanInterestDateChangeRepository
+                .findByLoanIdInOrderByOldDate(ids).stream()
+                .collect(Collectors.groupingBy(LoanInterestDateChange::getLoanId));
         return forLoans.stream().collect(Collectors.toMap(Loan::getId, loan -> calculate(loan,
                 receiptsByLoan.getOrDefault(loan.getId(), List.of()),
-                chargesByLoan.getOrDefault(loan.getId(), List.of()), asOf)));
+                chargesByLoan.getOrDefault(loan.getId(), List.of()),
+                dateChangesByLoan.getOrDefault(loan.getId(), List.of()), asOf)));
     }
 
-    /** No database access. Receipts must be oldest first. */
-    LoanPosition calculate(Loan loan, List<LoanReceipt> allReceipts, List<LoanDefaultCharge> charges, LocalDate asOf) {
+    /** Interest dates after the loan date, up to and including the first one after "until". */
+    List<LocalDate> interestDates(Loan loan, List<LoanInterestDateChange> dateChanges, LocalDate until) {
+        return schedule(loan, dateChanges, until).stream().map(InterestDate::date).toList();
+    }
+
+    LocalDate monthAfter(Loan loan, LocalDate date) {
+        return strategies.get(loan.getCollectionType()).periodStart(date, 1);
+    }
+
+    /** Months are counted from the loan date, and after a date change from the new date. Changes: oldest first. */
+    private List<InterestDate> schedule(Loan loan, List<LoanInterestDateChange> dateChanges, LocalDate until) {
+        InterestStrategy strategy = strategies.get(loan.getCollectionType());
+        List<InterestDate> dates = new ArrayList<>();
+        LocalDate countFrom = loan.getLoanDate();
+        int month = 1;
+        int change = 0;
+        LocalDate date;
+        do {
+            date = strategy.periodStart(countFrom, month++);
+            if (change < dateChanges.size() && dateChanges.get(change).getOldDate().equals(date)) {
+                LoanInterestDateChange moved = dateChanges.get(change++);
+                dates.add(new InterestDate(date, moved.getExtraInterest()));
+                countFrom = moved.getNewDate();
+                month = 0;
+            } else {
+                dates.add(new InterestDate(date, null));
+            }
+        } while (!date.isAfter(until));
+        return dates;
+    }
+
+    /** No database access. Receipts and date changes must be oldest first. */
+    LoanPosition calculate(Loan loan, List<LoanReceipt> allReceipts, List<LoanDefaultCharge> charges,
+                           List<LoanInterestDateChange> dateChanges, LocalDate asOf) {
         InterestStrategy strategy = strategies.get(loan.getCollectionType());
         List<LoanReceipt> received = allReceipts.stream().filter(r -> !r.getReceiptDate().isAfter(asOf)).toList();
 
-        List<Period> periods = new ArrayList<>();
-        int next = 1;
-        LocalDate start = strategy.periodStart(loan.getLoanDate(), next);
-        while (!start.isAfter(asOf)) {
-            periods.add(new Period(start, strategy.interestFor(principalBefore(loan, received, start),
-                    loan.getMonthlyRate())));
-            start = strategy.periodStart(loan.getLoanDate(), ++next);
-        }
-        BigDecimal pending = sum(periods.stream().map(Period::interest))
-                .subtract(sum(received.stream().map(LoanReceipt::getInterestPaid))).max(BigDecimal.ZERO);
+        List<InterestDate> dates = schedule(loan, dateChanges, asOf);
+        LocalDate nextDate = dates.getLast().date();
+        List<Period> periods = dates.subList(0, dates.size() - 1).stream()
+                .map(d -> new Period(d.date(), d.fixedInterest() != null ? d.fixedInterest()
+                        : strategy.interestFor(principalBefore(loan, received, d.date()), loan.getMonthlyRate())))
+                .toList();
+        BigDecimal unpaidOrAhead = sum(periods.stream().map(Period::interest))
+                .subtract(sum(received.stream().map(LoanReceipt::getInterestPaid)));
+        BigDecimal pending = unpaidOrAhead.max(BigDecimal.ZERO);
+        BigDecimal inAdvance = unpaidOrAhead.negate().max(BigDecimal.ZERO);
 
         // Payments clear the oldest period first, so count back from the newest to find the oldest unpaid one.
         long pendingDays = 0;
@@ -118,14 +165,19 @@ public class LoanBalanceService {
         BigDecimal currentInterest = periods.isEmpty()
                 ? strategy.interestFor(loan.getPrincipalAmount(), loan.getMonthlyRate())
                 : periods.getLast().interest();
+        // A refund already given for the running period cannot be given again. It does not make interest due again.
+        LocalDate currentStart = periods.isEmpty() ? loan.getLoanDate() : periods.getLast().start();
+        BigDecimal refunded = sum(received.stream().filter(r -> !r.getReceiptDate().isBefore(currentStart))
+                .map(LoanReceipt::getInterestRefund));
         BigDecimal defaultDue = sum(charges.stream().filter(c -> !c.getChargeDate().isAfter(asOf))
                 .map(LoanDefaultCharge::getAmount))
                 .subtract(sum(received.stream().map(LoanReceipt::getDefaultPaid))).max(BigDecimal.ZERO);
 
-        return new LoanPosition(
-                loan.getPrincipalAmount().subtract(sum(received.stream().map(LoanReceipt::getPrincipalPaid))),
-                pending, defaultDue, pendingDays, start,
-                currentInterest.subtract(pending.min(currentInterest)),
+        BigDecimal principal = loan.getPrincipalAmount()
+                .subtract(sum(received.stream().map(LoanReceipt::getPrincipalPaid)));
+        return new LoanPosition(principal, pending, defaultDue, pendingDays, nextDate,
+                currentInterest.subtract(pending.min(currentInterest)).subtract(refunded).max(BigDecimal.ZERO),
+                inAdvance, strategy.interestFor(principal, loan.getMonthlyRate()),
                 allReceipts.isEmpty() ? null : allReceipts.getLast().getReceiptDate());
     }
 
