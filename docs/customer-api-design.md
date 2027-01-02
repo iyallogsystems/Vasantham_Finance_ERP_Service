@@ -36,11 +36,11 @@ Loan code may use customer code, never the reverse.
 | # | API | What it does | You send | You get | State |
 |---|---|---|---|---|---|
 | C1 | `POST /api/customers` | Add a customer | name, phone, address, Aadhaar, PAN | customer with code, numbers masked | Ready |
-| C2 | `GET /api/customers` | List and search, in pages | `name`, `phone`, `page`, `size` (all optional) | list of customers | Ready |
+| C2 | `GET /api/customers` | List and search, in pages | `name`, `phone` (any part of either), `page`, `size` (all optional) | list of customers | Ready |
 | C3 | `GET /api/customers/{id}` | One customer | id | customer, numbers masked | Ready |
 | C4 | `PUT /api/customers/{id}` | Edit details | same as C1 | updated customer | Ready |
 | C5 | `GET /api/customers/{id}/identity` | Full Aadhaar and PAN | id | both numbers | Ready |
-| C6 | `GET /api/customers/{id}/loans` | That customer's loans | id | list of loans | Ready (code lives in `loan/`) |
+| C6 | `GET /api/customers/{id}/loans` | That customer's loans, with `remainingPrincipal`, `pendingInterest`, `defaultAmount` and `nextInterestDate` as on today (0 and empty when closed) | id | list of loans, smallest loan number first | Ready (code lives in `loan/`) |
 
 Rules: name required, phone is 10 digits (families may share one), Aadhaar and PAN are optional and stored encrypted.
 
@@ -56,7 +56,7 @@ Rules: name required, phone is 10 digits (families may share one), Aadhaar and P
 
 **C4:** leaving out `aadhaarNo` or `panNo` keeps the stored number. Leaving out `address` clears it, so always send the current address.
 
-**Pages (C2 and L3):** `page` starts at 0. `size` is 20 if left out, and at most 100.
+**Pages (C2 and L3):** `page` starts at 0. `size` is 20 if left out, and at most 100. Customers (C2) are listed by ID, smallest first.
 
 ### Aadhaar and PAN card files (`document` table)
 The **numbers** go in the `customer` table through C1. The **card files** (scan or photo) go in `document`, one row per file. They are uploaded separately, after the customer is created.
@@ -81,7 +81,7 @@ Each file must record who uploaded it. Until login is built, that is the user id
 |---|---|---|---|
 | L1 | `POST /api/loans/preview` | Shows interest cut, amount the customer receives, document charge | Ready |
 | L2 | `POST /api/loans` | Create a loan with guarantors | Ready |
-| L3 | `GET /api/loans` | List, in pages, with filters | Ready |
+| L3 | `GET /api/loans` | List, in pages, with filters, smallest loan number first | Ready |
 | L4 | `GET /api/loans/{id}` | Details, guarantors, remaining principal, pending interest, default | Ready |
 
 **Fields for L1 and L2** (the same request for both)
@@ -105,11 +105,13 @@ Each file must record who uploaded it. Until login is built, that is the user id
 | # | API | What it does | State |
 |---|---|---|---|
 | D1 | `GET /api/loans/pending-interest` | Loans with unpaid interest or default. Optional filter: `collectionType` | Ready |
+| D12 | `GET /api/loans/interest-due` | Collection list of a month, in date order: who has to pay interest, also on dates still to come. Optional: `month` (`yyyy-MM`, this month if left out, up to one year ahead) and `collectionType` | Ready |
 | D2 | `POST /api/loans/{id}/receipts/preview` | Splits an amount: default, then interest, then interest in advance. Never principal | Ready |
 | D3 | `POST /api/loans/{id}/receipts` | Save the due | Ready |
 | D4 | `GET /api/loans/{id}/receipts` | Payment history | Ready |
 | D5 | `GET /api/loans/{id}/instalments` | Due schedule (daily loans) | Built, but the list is empty until the schedule rule is known |
 | D6 | `POST /api/loans/{id}/default-charges` | Add a default (penalty) amount | Ready |
+| D13 | `GET /api/loans/{id}/default-charges` | Defaults added to a loan, in the order they were added | Ready |
 | D7 | `POST /api/loans/{id}/repayments/preview` | Part of the principal given back: what is pending, the refund limit, the net to pay and the principal after | Ready |
 | D8 | `POST /api/loans/{id}/repayments` | Save the part repayment. The loan continues | Ready |
 | D9 | `POST /api/loans/{id}/interest-date-changes/preview` | The date being replaced, the extra days and a by-day amount as a guide | Ready |
@@ -127,6 +129,12 @@ Each file must record who uploaded it. Until login is built, that is the user id
 A due never reduces the principal; only D8 and closing do. Money paid early is kept as interest in advance and covers the next month when it starts. A due can be at most the pending default and interest plus one month's interest ahead.
 
 On closing, interest paid in advance can be given back: `refundLimit` in S1 includes it.
+
+**Monthly list (D12):** `interest` is that month's own amount, `paid` is what is already paid of it, `oldInterest` is unpaid from earlier months, and `totalToCollect` is everything still to pay, with default. A loan given in that month is not listed, because its first month was cut upfront. Paid loans stay in the list with `totalToCollect` 0.
+
+**Defaults (D6, D13):** staff add a default by hand when needed. Nothing is added automatically, and an added default cannot be removed. To stop a mistyped amount, the unpaid default on a loan cannot be more than its remaining principal (400).
+
+D1, D12, R2 and R3 return `customerId`, so a name in the list can open the customer.
 
 **Interest date change (D9 to D11)**
 - Monthly loans only. The loan date and months already due never change.
@@ -186,7 +194,7 @@ On closing, interest paid in advance can be given back: `refundLimit` in S1 incl
 | R1 | `GET /api/loans/dashboard` | Totals: active, closed, settled, pending interest, default, remaining principal | Ready |
 | R2 | `GET /api/loans/reports/principal-balance` | Given, remaining and paid per active loan | Ready |
 | R3 | `GET /api/loans/reports/balance-sheet` | Principal and interest balance per active loan (interest includes default) | Ready |
-| R4 | `GET /api/customers/{id}/ledger` | Statement for one customer, by customer ID, across all their loans: loan summary and every payment in the financial year, with loan balance. Two customers with the same name and phone are never merged | Ready |
+| R4 | `GET /api/customers/{id}/ledger` | Statement for one customer, by customer ID, across all their loans: loan summary (smallest loan number first) and every payment in the financial year, with loan balance. Two customers with the same name and phone are never merged | Ready |
 
 R1, R2 and R3 take an optional `collectionType` filter. Cash and bank balances come from `GET /api/accounting/reports/cash-position`.
 

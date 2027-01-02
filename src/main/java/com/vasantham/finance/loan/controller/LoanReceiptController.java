@@ -4,6 +4,7 @@ import com.vasantham.finance.loan.enums.CollectionType;
 import com.vasantham.finance.loan.dto.DefaultChargeRequest;
 import com.vasantham.finance.loan.dto.DefaultChargeResponse;
 import com.vasantham.finance.loan.dto.InstalmentResponse;
+import com.vasantham.finance.loan.dto.InterestDue;
 import com.vasantham.finance.loan.dto.PendingInterest;
 import com.vasantham.finance.loan.dto.ReceiptPreview;
 import com.vasantham.finance.loan.dto.ReceiptRequest;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.YearMonth;
 import java.util.List;
 
 @RestController
@@ -32,6 +34,13 @@ public class LoanReceiptController {
 
     public LoanReceiptController(LoanReceiptService service) {
         this.service = service;
+    }
+
+    /** Month as yyyy-MM. Without it, this month. */
+    @GetMapping("/interest-due")
+    public List<InterestDue> interestDue(@RequestParam(required = false) YearMonth month,
+                                         @RequestParam(required = false) CollectionType collectionType) {
+        return service.interestDue(month, collectionType);
     }
 
     @GetMapping("/pending-interest")
@@ -76,5 +85,10 @@ public class LoanReceiptController {
     public DefaultChargeResponse addDefaultCharge(@PathVariable Long id,
                                                   @Valid @RequestBody DefaultChargeRequest request) {
         return service.addDefaultCharge(id, request);
+    }
+
+    @GetMapping("/{id}/default-charges")
+    public List<DefaultChargeResponse> defaultCharges(@PathVariable Long id) {
+        return service.defaultCharges(id);
     }
 }

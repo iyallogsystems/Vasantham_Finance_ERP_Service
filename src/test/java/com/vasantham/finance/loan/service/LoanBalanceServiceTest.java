@@ -1,6 +1,7 @@
 package com.vasantham.finance.loan.service;
 
 import com.vasantham.finance.loan.dto.LoanPosition;
+import com.vasantham.finance.loan.dto.MonthDue;
 import com.vasantham.finance.loan.dto.PaymentSplit;
 import com.vasantham.finance.loan.entity.Loan;
 import com.vasantham.finance.loan.entity.LoanInterestDateChange;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -145,6 +147,32 @@ class LoanBalanceServiceTest {
                 paid("2026-03-05", "1000", "0"));
         assertMoney("0", nextMonth.interest());
         assertMoney("1000", nextMonth.currentMonthPaid());
+    }
+
+    @Test
+    void monthListShowsTheComingDateWhatWasPaidEarlyAndWhatIsOld() {
+        LoanReceipt february = paid("2026-02-05", "2000", "50000");
+        assertDue("2026-02-05", "2000", "2000", "0", due("2026-02", List.of(), february));
+        assertDue("2026-03-05", "1000", "0", "0", due("2026-03", List.of(), february));
+        assertDue("2026-04-05", "1000", "0", "1000", due("2026-04", List.of(), february));
+        // 1,500 in March clears March and half of April.
+        assertDue("2026-04-05", "1000", "500", "0", due("2026-04", List.of(), february, paid("2026-03-05", "1500", "0")));
+        // The first month was cut upfront.
+        assertEquals(null, due("2026-01", List.of()).interestDate());
+        assertMoney("0", due("2026-01", List.of()).total());
+        // A moved date: the extra days and the new month both fall in March.
+        assertDue("2026-03-05", "2333", "0", "2000", due("2026-03", List.of(change("2026-03-05", "2026-03-10", "333"))));
+    }
+
+    private MonthDue due(String month, List<LoanInterestDateChange> changes, LoanReceipt... receipts) {
+        return balances.monthDue(loanOn("2026-01-05"), List.of(receipts), List.of(), changes, YearMonth.parse(month));
+    }
+
+    private static void assertDue(String date, String interest, String paid, String old, MonthDue due) {
+        assertEquals(LocalDate.parse(date), due.interestDate());
+        assertMoney(interest, due.interest());
+        assertMoney(paid, due.paid());
+        assertMoney(old, due.oldInterest());
     }
 
     @Test

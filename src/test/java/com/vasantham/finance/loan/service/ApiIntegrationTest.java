@@ -80,6 +80,7 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.panMasked").value("XXXXXX234F"));
         call(get("/api/customers/" + customer + "/identity")).andExpect(jsonPath("$.aadhaarNo").value("123456789012"));
         call(get("/api/customers?phone=" + phone + "&name=ravi")).andExpect(jsonPath("$.totalElements").value(1));
+        call(get("/api/customers?phone=" + phone.substring(3) + "&name=ravi")).andExpect(jsonPath("$.totalElements").value(1));
         call(get("/api/customers?name=100%25")).andExpect(jsonPath("$.totalElements").value(0));
         call(get("/api/customers?size=100000")).andExpect(jsonPath("$.size").value(100));
 
@@ -127,6 +128,7 @@ class ApiIntegrationTest {
         call(get("/api/loans?status=ACTIVE&collectionType=MONTHLY&name=meen&phone=98765&amount=100000&rate=2&loanDate="
                 + loanDate)).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].customerName").value("Meena"));
         call(get("/api/loans/pending-interest")).andExpect(status().isOk());
+        call(get("/api/loans/interest-due")).andExpect(status().isOk());
 
         String due = "{\"amount\":5000,\"date\":\"" + today + "\",\"receivedInLedgerId\":" + cash() + "}";
         send(post(base + "/receipts/preview"), due).andExpect(jsonPath("$.interestCleared").value(4000.0))
@@ -140,6 +142,8 @@ class ApiIntegrationTest {
 
         send(post(base + "/default-charges"), "{\"amount\":500,\"date\":\"" + today + "\"}")
                 .andExpect(status().isCreated());
+        call(get(base + "/default-charges")).andExpect(jsonPath("$.length()").value(1));
+        call(get("/api/customers/" + customer + "/loans")).andExpect(jsonPath("$[0].defaultAmount").value(500.0));
         String pledgeBody = send(post(base + "/pledges"),
                 "{\"itemType\":\"GOLD\",\"description\":\"Chain\",\"receivedDate\":\"" + today + "\"}")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

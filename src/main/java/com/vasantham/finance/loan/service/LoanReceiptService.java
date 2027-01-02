@@ -1,11 +1,14 @@
 package com.vasantham.finance.loan.service;
 
 import com.vasantham.finance.common.audit.AuditLog;
+import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.loan.dto.DefaultChargeRequest;
 import com.vasantham.finance.loan.dto.DefaultChargeResponse;
 import com.vasantham.finance.loan.dto.InstalmentResponse;
+import com.vasantham.finance.loan.dto.InterestDue;
 import com.vasantham.finance.loan.dto.LoanPosition;
 import com.vasantham.finance.loan.dto.LoanRow;
+import com.vasantham.finance.loan.dto.MonthDue;
 import com.vasantham.finance.loan.dto.PaymentSplit;
 import com.vasantham.finance.loan.dto.PendingInterest;
 import com.vasantham.finance.loan.dto.ReceiptPreview;
@@ -30,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -67,6 +72,27 @@ public class LoanReceiptService {
         this.splitter = splitter;
         this.auditLog = auditLog;
         this.clock = clock;
+    }
+
+    /**
+     * The collection list of a month, in date order: every active loan with an interest date in it, paid or not,
+     * and every loan that still owes something from before.
+     */
+    public List<InterestDue> interestDue(YearMonth monthOrNull, CollectionType type) {
+        YearMonth now = YearMonth.now(clock);
+        YearMonth month = monthOrNull == null ? now : monthOrNull;
+        // A past month would be wrong: loans closed since then are not in the list.
+        if (month.isBefore(now) || month.isAfter(now.plusYears(1))) {
+            throw BusinessException.invalid("Choose a month from " + now + " to " + now.plusYears(1));
+        }
+        List<LoanRow> rows = loans.findActive(type);
+        Map<Long, MonthDue> dues = balances.monthDues(rows.stream().map(LoanRow::loan).toList(), month);
+        return rows.stream()
+                .map(row -> interestDue(row, dues.get(row.loan().getId())))
+                .filter(d -> d.interestDate() != null || d.totalToCollect().signum() > 0)
+                .sorted(Comparator.comparing(InterestDue::interestDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(InterestDue::loanNo))
+                .toList();
     }
 
     public List<PendingInterest> pendingInterest(CollectionType type) {
@@ -157,10 +183,19 @@ public class LoanReceiptService {
 
     @Transactional
     public DefaultChargeResponse addDefaultCharge(Long loanId, DefaultChargeRequest request) {
-        loanValidator.validateEntry(balances.findForChange(loanId), request.date());
+        Loan loan = balances.findForChange(loanId);
+        loanValidator.validateEntry(loan, request.date());
+        // As of today, not the entered date, so defaults with a later date count too.
+        receiptValidator.validateDefaultCharge(request.amount(),
+                balances.positions(List.of(loan), LocalDate.now(clock)).get(loanId));
         LoanDefaultCharge saved = defaultCharges.save(
                 new LoanDefaultCharge(loanId, request.date(), request.amount(), request.reason()));
-        return new DefaultChargeResponse(saved.getId(), saved.getChargeDate(), saved.getAmount(), saved.getReason());
+        return DefaultChargeResponse.from(saved);
+    }
+
+    public List<DefaultChargeResponse> defaultCharges(Long loanId) {
+        balances.requireExists(loanId);
+        return defaultCharges.findByLoanIdOrderById(loanId).stream().map(DefaultChargeResponse::from).toList();
     }
 
     private LoanPosition owed(Loan loan, RepaymentRequest request) {
@@ -184,9 +219,15 @@ public class LoanReceiptService {
         return owed;
     }
 
+    private static InterestDue interestDue(LoanRow row, MonthDue due) {
+        Loan l = row.loan();
+        return new InterestDue(l.getId(), l.getLoanNo(), l.getCustomerId(), row.customerName(), row.phone(),
+                l.getCollectionType(), due.interestDate(), due.interest(), due.paid(), due.oldInterest(), due.defaultAmount(), due.total());
+    }
+
     private static PendingInterest pendingInterest(LoanRow row, LoanPosition p) {
         Loan l = row.loan();
-        return new PendingInterest(l.getId(), l.getLoanNo(), row.customerName(), row.phone(), l.getCollectionType(),
-                l.getMonthlyRate(), l.getPrincipalAmount(), p.interest(), p.pendingDays(), p.defaultAmount());
+        return new PendingInterest(l.getId(), l.getLoanNo(), l.getCustomerId(), row.customerName(), row.phone(),
+                l.getCollectionType(), l.getMonthlyRate(), l.getPrincipalAmount(), p.interest(), p.pendingDays(), p.defaultAmount());
     }
 }

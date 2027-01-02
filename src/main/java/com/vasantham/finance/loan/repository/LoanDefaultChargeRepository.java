@@ -9,4 +9,6 @@ import java.util.List;
 public interface LoanDefaultChargeRepository extends JpaRepository<LoanDefaultCharge, Long> {
 
     List<LoanDefaultCharge> findByLoanIdIn(Collection<Long> loanIds);
+
+    List<LoanDefaultCharge> findByLoanIdOrderById(Long loanId);
 }

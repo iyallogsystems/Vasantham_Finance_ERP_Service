@@ -2,6 +2,8 @@ package com.vasantham.finance.accounting.validator;
 
 import com.vasantham.finance.accounting.dto.LedgerFacts;
 import com.vasantham.finance.accounting.dto.VoucherCommand;
+import com.vasantham.finance.accounting.enums.VoucherSource;
+import com.vasantham.finance.accounting.enums.VoucherType;
 import com.vasantham.finance.common.error.Exception.BusinessException;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +43,8 @@ public class VoucherValidator {
 
     /** Rules about the ledgers used. The facts must have been read under the balance locks. */
     public void validateLedgers(VoucherCommand command, Map<Long, LedgerFacts> ledgers) {
+        // A typed voucher would change the loan's ledger but not the loan itself.
+        boolean loansAllowed = command.source() != VoucherSource.MANUAL || command.type() == VoucherType.OPENING;
         int cashLines = 0;
         boolean cashIn = false;
         boolean cashOut = false;
@@ -48,6 +52,9 @@ public class VoucherValidator {
             LedgerFacts ledger = ledgers.get(line.ledgerId());
             if (ledger == null) {
                 throw BusinessException.invalid("Ledger " + line.ledgerId() + " was not found");
+            }
+            if (ledger.loan() && !loansAllowed) {
+                throw BusinessException.invalid(ledger.name() + " is a customer loan. Use the loan screens for it");
             }
             if (ledger.branchId() != null && !ledger.branchId().equals(command.branchId())) {
                 throw BusinessException.invalid(ledger.name() + " belongs to another branch");

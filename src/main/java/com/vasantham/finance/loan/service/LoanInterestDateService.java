@@ -89,7 +89,8 @@ public class LoanInterestDateService {
             throw BusinessException.conflict("The interest date already changes on " + earlier.getLast().getNewDate()
                     + ". Choose a later date");
         }
-        List<LocalDate> dates = balances.interestDates(loan, earlier, newDate);
+        // Up to today at least, so an old newDate still finds the next interest date for the message below.
+        List<LocalDate> dates = balances.interestDates(loan, earlier, newDate.isAfter(today) ? newDate : today);
         if (dates.contains(newDate)) {
             throw BusinessException.invalid(newDate + " is already an interest date of this loan");
         }

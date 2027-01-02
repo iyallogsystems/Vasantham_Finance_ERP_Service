@@ -79,7 +79,7 @@ The database does **not** update the balance tables. The service must, in the sa
 - **Future dates:** not allowed for voucher date or bank date. The UI and the service validate this, not the database. Put `@PastOrPresent` on `voucherDate` and `bankDate` in request classes, with `@Valid` in the controller. `BusinessClockConfig` takes "today" from `app.time-zone` (default `Asia/Kolkata`), never from the server or browser.
 - **Branch:** use the `branchId` sent by the UI, otherwise `app.default-branch-id`. Get it through `BranchResolver`. This company has one branch.
 - **Ledgers:** never delete one, set `is_active = false` (only at zero balance, never a system ledger). Refuse new entries on an inactive ledger. Generate `code` from the name if none is sent.
-- **Loan vouchers:** the service sets `source`. The voucher API does not cancel `LOAN_SCREEN` vouchers.
+- **Loan vouchers:** the service sets `source`. The voucher API does not cancel `LOAN_SCREEN` vouchers, and refuses the ledger of a customer loan except in an `OPENING` voucher.
 - **Opening balances:** enter them as an `OPENING` voucher.
 - Write a test that compares both balance tables with the totals from `voucher_line`.
 

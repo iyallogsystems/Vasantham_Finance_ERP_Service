@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.vasantham.finance.loan.dto.CustomerStatement;
-import com.vasantham.finance.loan.dto.LoanSummary;
+import com.vasantham.finance.loan.dto.CustomerLoan;
 import com.vasantham.finance.loan.service.LoanReportService;
 import com.vasantham.finance.loan.service.LoanService;
 
@@ -26,7 +26,7 @@ public class CustomerLoanController {
     }
 
     @GetMapping("/loans")
-    public List<LoanSummary> loans(@PathVariable Long customerId) {
+    public List<CustomerLoan> loans(@PathVariable Long customerId) {
         return loans.ofCustomer(customerId);
     }
 
