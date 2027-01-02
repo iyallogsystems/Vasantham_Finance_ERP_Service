@@ -31,6 +31,8 @@ public class LedgerViewRepository {
                AND (CAST(:group AS bigint) IS NULL OR l.group_id = :group)
                AND (CAST(:cashBank AS boolean) IS NULL OR g.is_cash_bank = :cashBank)
                AND (CAST(:active AS boolean) IS NULL OR l.is_active = :active)
+               AND (CAST(:loan AS boolean) IS NULL
+                    OR EXISTS (SELECT 1 FROM loan n WHERE n.ledger_id = l.id) = :loan)
             """;
 
     private final JdbcClient jdbc;
@@ -67,6 +69,7 @@ public class LedgerViewRepository {
                 .param("search", search)
                 .param("group", filter.groupId())
                 .param("cashBank", filter.cashBank())
-                .param("active", filter.active());
+                .param("active", filter.active())
+                .param("loan", filter.loan());
     }
 }

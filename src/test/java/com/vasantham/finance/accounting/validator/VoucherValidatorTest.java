@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class VoucherValidatorTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 31);
-    private static final long CASH = 1, BANK = 2, RENT = 3, CAPITAL = 4, OLD = 5, OTHER_BRANCH = 6;
+    private static final long CASH = 1, BANK = 2, RENT = 3, CAPITAL = 4, OLD = 5, OTHER_BRANCH = 6, LOAN = 7;
 
     private final VoucherValidator validator = new VoucherValidator();
     private final Map<Long, LedgerFacts> ledgers = Map.of(
@@ -29,7 +29,8 @@ class VoucherValidatorTest {
             RENT, ledger(RENT, "Rent", null, true, false, "0"),
             CAPITAL, ledger(CAPITAL, "Capital", null, true, false, "-600"),
             OLD, ledger(OLD, "Old", null, false, false, "0"),
-            OTHER_BRANCH, ledger(OTHER_BRANCH, "Far cash", 9L, true, true, "50"));
+            OTHER_BRANCH, ledger(OTHER_BRANCH, "Far cash", 9L, true, true, "50"),
+            LOAN, new LedgerFacts(LOAN, "Ravi, loan 101", null, true, false, true, new BigDecimal("1000")));
 
     @Test
     void acceptsEachTypeWithTheRightLedgers() {
@@ -70,6 +71,18 @@ class VoucherValidatorTest {
     }
 
     @Test
+    void onlyTheLoanScreensAndOpeningVouchersUseALoanLedger() {
+        String message = "Ravi, loan 101 is a customer loan. Use the loan screens for it";
+        refused(message, VoucherType.PAYMENT, dr(LOAN, "10"), cr(CASH, "10"));
+        refused(message, VoucherType.RECEIPT, dr(CASH, "10"), cr(LOAN, "10"));
+        refused(message, VoucherType.JOURNAL, dr(RENT, "10"), cr(LOAN, "10"));
+        assertDoesNotThrow(() -> check(VoucherType.OPENING, dr(LOAN, "10"), cr(CAPITAL, "10")));
+        VoucherCommand fromLoanScreen = new VoucherCommand(1L, VoucherType.RECEIPT, TODAY, null,
+                VoucherSource.LOAN_SCREEN, 1L, null, List.of(dr(CASH, "10"), cr(LOAN, "10")));
+        assertDoesNotThrow(() -> validator.validateLedgers(fromLoanScreen, ledgers));
+    }
+
+    @Test
     void refusesFutureDates() {
         VoucherCommand tomorrow = command(TODAY.plusDays(1), VoucherType.PAYMENT, dr(RENT, "10"), cr(CASH, "10"));
         assertThrows(BusinessException.class, () -> validator.validate(tomorrow, TODAY));
@@ -99,6 +112,6 @@ class VoucherValidatorTest {
 
     private static LedgerFacts ledger(Long id, String name, Long branch, boolean active, boolean cashBank,
                                       String balance) {
-        return new LedgerFacts(id, name, branch, active, cashBank, new BigDecimal(balance));
+        return new LedgerFacts(id, name, branch, active, cashBank, false, new BigDecimal(balance));
     }
 }

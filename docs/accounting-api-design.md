@@ -18,7 +18,7 @@ All 28 APIs below are built. The loan screens post through them: see "How the lo
 | # | API | What it does |
 |---|---|---|
 | A1 | `GET /account-groups` | Groups for the dropdown |
-| A2 | `GET /ledgers` | List with current balance, in pages. Filters: `search`, `groupId`, `cashBank`, `active` |
+| A2 | `GET /ledgers` | List with current balance, in pages. Filters: `search`, `groupId`, `cashBank`, `active`, `loan` |
 | A3 | `GET /ledgers/{id}` | One ledger |
 | A4 | `POST /ledgers` | Add: `name`, `groupId`, optional `code` and `branchId` |
 | A5 | `PUT /ledgers/{id}` | `name` and `active` |
@@ -51,6 +51,7 @@ All 28 APIs below are built. The loan screens post through them: see "How the lo
 
 - Always send a `requestId`. Sending the same voucher again returns the one already saved. The same id with different content is refused (409).
 - Any past date is accepted, unless that year is closed. A missing financial year is added automatically.
+- V1 refuses the ledger of a customer loan (400), except in an opening voucher: use the loan screens. For the ledger dropdown use `GET /ledgers?active=true&loan=false`.
 - V5 refuses loan-screen vouchers (change them from the loan) and closing vouchers (reopen the year).
 - Neither posting nor cancelling can take cash or bank below zero. This checks the current balance, not the balance on a past date.
 

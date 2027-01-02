@@ -17,6 +17,15 @@ public class LoanReceiptValidator {
         }
     }
 
+    /** Stops a mistyped amount. An added default cannot be removed. */
+    public void validateDefaultCharge(BigDecimal amount, LoanPosition owed) {
+        BigDecimal limit = owed.principal().subtract(owed.defaultAmount()).max(BigDecimal.ZERO);
+        if (amount.compareTo(limit) > 0) {
+            throw BusinessException.invalid("A default can be at most " + limit
+                    + ": the unpaid default cannot be more than the remaining principal");
+        }
+    }
+
     /** Amounts that were entered must fit what is owed. */
     public void validateRepayment(RepaymentRequest request, LoanPosition owed) {
         if (request.principal().compareTo(owed.principal()) >= 0) {

@@ -71,7 +71,7 @@ public class LoanReportService {
         return rows.stream().map(row -> {
             Loan loan = row.loan();
             BigDecimal remaining = positions.get(loan.getId()).principal();
-            return new PrincipalBalance(loan.getId(), loan.getLoanNo(), row.customerName(),
+            return new PrincipalBalance(loan.getId(), loan.getLoanNo(), loan.getCustomerId(), row.customerName(),
                     loan.getPrincipalAmount(), remaining, loan.getPrincipalAmount().subtract(remaining));
         }).toList();
     }
@@ -81,8 +81,8 @@ public class LoanReportService {
         Map<Long, LoanPosition> positions = positionsToday(rows);
         return rows.stream().map(row -> {
             LoanPosition p = positions.get(row.loan().getId());
-            return new InterestBalance(row.loan().getId(), row.loan().getLoanNo(), row.customerName(),
-                    p.principal(), p.interest().add(p.defaultAmount()));
+            return new InterestBalance(row.loan().getId(), row.loan().getLoanNo(), row.loan().getCustomerId(),
+                    row.customerName(), p.principal(), p.interest().add(p.defaultAmount()));
         }).toList();
     }
 

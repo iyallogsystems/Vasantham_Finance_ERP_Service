@@ -44,7 +44,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     Optional<Loan> getLoanById(@Param("id") Long id);
 
     @Query(value = "SELECT new com.vasantham.finance.loan.dto.LoanRow(l, c.name, c.phone, cl.closedDate) " + SEARCH
-            + " ORDER BY l.loanNo DESC",
+            + " ORDER BY l.loanNo",
             countQuery = "SELECT count(l) " + SEARCH)
     Page<LoanRow> search(@Param("status") LoanStatus status, @Param("type") CollectionType type,
                          @Param("customerId") Long customerId, @Param("name") String name,

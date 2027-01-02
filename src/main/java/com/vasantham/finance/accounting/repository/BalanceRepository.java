@@ -34,7 +34,8 @@ public class BalanceRepository {
                 .query(Long.class)
                 .list();
         return jdbc.sql("""
-                        SELECT l.id, l.name, l.branch_id, l.is_active AS active, g.is_cash_bank AS cash_bank, b.balance
+                        SELECT l.id, l.name, l.branch_id, l.is_active AS active, g.is_cash_bank AS cash_bank, b.balance,
+                               EXISTS (SELECT 1 FROM loan n WHERE n.ledger_id = l.id) AS loan
                           FROM ledger l
                           JOIN account_group g  ON g.id = l.group_id
                           JOIN ledger_balance b ON b.ledger_id = l.id

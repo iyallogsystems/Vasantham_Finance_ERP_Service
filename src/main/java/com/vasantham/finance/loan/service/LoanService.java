@@ -17,6 +17,7 @@ import com.vasantham.finance.common.error.Exception.BusinessException;
 import com.vasantham.finance.common.security.CurrentUser;
 import com.vasantham.finance.customer.entity.Customer;
 import com.vasantham.finance.customer.service.CustomerService;
+import com.vasantham.finance.loan.dto.CustomerLoan;
 import com.vasantham.finance.loan.dto.GuarantorRequest;
 import com.vasantham.finance.loan.dto.LoanCreated;
 import com.vasantham.finance.loan.dto.LoanDetail;
@@ -111,9 +112,12 @@ public class LoanService {
                 PageRequest.of(page.getPageNumber(), page.getPageSize())), LoanSummary::from);
     }
 
-    public List<LoanSummary> ofCustomer(Long customerId) {
+    public List<CustomerLoan> ofCustomer(Long customerId) {
         customers.requireExists(customerId);
-        return loans.findOfCustomer(customerId).stream().map(LoanSummary::from).toList();
+        List<LoanRow> rows = loans.findOfCustomer(customerId);
+        Map<Long, LoanPosition> positions = balances.positions(
+                rows.stream().map(LoanRow::loan).filter(Loan::isActive).toList(), LocalDate.now(clock));
+        return rows.stream().map(row -> CustomerLoan.from(row, positions.get(row.loan().getId()))).toList();
     }
 
     public LoanDetail get(Long loanId) {
@@ -125,7 +129,7 @@ public class LoanService {
         if (loan.isActive()) {
             LoanPosition p = balances.positions(List.of(loan), LocalDate.now(clock)).get(loanId);
             return new LoanDetail(summary(loan, customer, null), loan.getDocumentCharge(), p.principal(),
-                    p.interest(), p.defaultAmount(), null, p.nextInterestDate(), people, null);
+                    p.interest(), p.interestInAdvance(), p.defaultAmount(), p.nextInterestDate(), people, null);
         }
         LoanDetail.Closure closure = closures.findById(loanId)
                 .map(c -> new LoanDetail.Closure(c.getClosedDate(), c.getTotalDue(), c.getAmountReceived(),
